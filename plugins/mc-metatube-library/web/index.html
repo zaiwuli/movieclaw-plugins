@@ -905,6 +905,166 @@
     color: var(--text-muted);
     font-size: 13px;
   }
+
+  /* Settings Redesign (Modern Web Guidance: Container Queries, Native <details>, :focus-visible, reduced-motion) */
+  .settings-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    container-type: inline-size;
+  }
+  .settings-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .settings-card-head h2 { margin: 0; }
+  .settings-sub {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.45;
+  }
+  .settings-fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0 0 14px;
+    min-inline-size: 0;
+  }
+  .settings-fieldset:last-of-type { margin-bottom: 0; }
+  .settings-fieldset > legend {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-faint);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    padding: 0;
+  }
+  .settings-grid-2,
+  .settings-grid-3 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    align-items: end;
+  }
+  @container (min-width: 600px) {
+    .settings-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .settings-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container (min-width: 860px) {
+    .settings-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .settings-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    padding: 10px 12px;
+    margin-top: 14px;
+    border-radius: 10px;
+    background: rgba(15, 20, 32, 0.55);
+    border: 1px solid var(--ring);
+  }
+  .settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ring);
+  }
+  .source-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .source-card {
+    padding: 12px 14px;
+    border-radius: 11px;
+    background: rgba(15, 20, 32, 0.58);
+    border: 1px solid var(--ring);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .source-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .source-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .mapping-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .mapping-controls select {
+    min-width: 132px;
+  }
+  .adv-details {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .adv-details > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    user-select: none;
+  }
+  .adv-details > summary::-webkit-details-marker { display: none; }
+  .adv-details > summary::after {
+    content: "▾";
+    font-size: 13px;
+    color: var(--text-muted);
+    transition: transform 0.16s ease;
+  }
+  .adv-details[open] > summary::after {
+    transform: rotate(180deg);
+  }
+  .adv-details > summary:hover {
+    background: rgba(255, 255, 255, 0.025);
+  }
+  .adv-body {
+    padding: 0 18px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    border-top: 1px solid var(--ring);
+    padding-top: 16px;
+  }
+  #view-settings :is(input, select, textarea, button, summary):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .adv-details > summary::after,
+    .preset-btn,
+    .btn {
+      transition: none !important;
+    }
+  }
 </style>
 </head>
 <body>
@@ -920,7 +1080,7 @@
         <button type="button" role="tab" id="tab-overview" aria-selected="false" data-view="overview" onclick="switchView('overview')">媒体库与刮削</button>
         <button type="button" role="tab" id="tab-pending" aria-selected="false" data-view="pending" onclick="switchView('pending')">待处理队列 <span id="pendingCountBadge" class="tnum"></span></button>
         <button type="button" role="tab" id="tab-logs" aria-selected="false" data-view="logs" onclick="switchView('logs')">日志与记录</button>
-        <button type="button" role="tab" id="tab-settings" aria-selected="false" data-view="settings" onclick="switchView('settings')">设置与别名</button>
+        <button type="button" role="tab" id="tab-settings" aria-selected="false" data-view="settings" onclick="switchView('settings')">设置</button>
       </div>
       <button type="button" class="btn sm" id="blurToggleBtn" onclick="toggleMask()">封面模糊：开</button>
       <button type="button" class="btn primary sm" id="refreshTopBtn" onclick="refreshAll(this)">刷新</button>
@@ -932,7 +1092,7 @@
     <div class="toolbar">
       <input type="text" id="wallSearch" class="search-input" placeholder="搜索番号 / 标题 / 演员 / 厂牌 / 系列…" oninput="onWallSearchInput()">
       <select id="wallLibFilter" onchange="onWallLibChange()">
-        <option value="">全部已绑定 video 库</option>
+        <option value="">全部</option>
       </select>
       <select id="wallActorFilter" onchange="onWallActorSelectChange()">
         <option value="">全部演员</option>
@@ -1035,97 +1195,173 @@
     </div>
   </section>
 
-  <!-- VIEW 5: 设置与别名 -->
+  <!-- VIEW 5: 设置 -->
   <section id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings" hidden>
-    <div class="glass-card">
-      <h2>MetaTube 连接与并发刮削配置</h2>
-      <div class="form-grid">
-        <div class="field">
-          <label for="cfgUrl">MetaTube Server 地址</label>
-          <input type="text" id="cfgUrl" placeholder="http://127.0.0.1:8080">
-        </div>
-        <div class="field">
-          <label for="cfgToken">Bearer Token</label>
-          <input type="password" id="cfgToken" placeholder="留空无鉴权；已加密，保留 *** 不修改">
-        </div>
-        <div class="field">
-          <label for="cfgConcurrency">并发刮削数（1 ~ 8）</label>
-          <input type="number" id="cfgConcurrency" min="1" max="8" value="3">
-        </div>
-        <div class="field">
-          <label for="cfgTimeout">单次请求超时（秒）</label>
-          <input type="number" id="cfgTimeout" min="3" max="120" value="15">
-        </div>
-        <div class="field">
-          <label for="cfgRetries">失败重试次数（0 ~ 5）</label>
-          <input type="number" id="cfgRetries" min="0" max="5" value="2">
-        </div>
-        <div class="field">
-          <label for="cfgJitter">随机抖动延迟（毫秒）</label>
-          <input type="number" id="cfgJitter" min="0" max="3000" value="120">
-        </div>
-        <div class="field">
-          <label for="cfgProxy">HTTP / SOCKS 代理</label>
-          <input type="text" id="cfgProxy" placeholder="如 http://192.168.1.2:7890">
-        </div>
-        <div class="field">
-          <label for="cfgCropMode">默认 2:3 海报裁切区</label>
-          <select id="cfgCropMode">
-            <option value="right">右侧主体（推荐）</option>
-            <option value="center">居中裁切</option>
-            <option value="left">左侧裁切</option>
-            <option value="none">不裁切原图</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="cfgBadge">MetaTube 水印参数</label>
-          <input type="text" id="cfgBadge" placeholder="留空不加，如 zimu">
-        </div>
-      </div>
-
-      <div class="gfriends-mirror-box">
-        <div class="gfriends-mirror-head">
-          <label for="cfgGfriendsUrl">Gfriends 头像镜像地址（可一键切换预设，或直接手动输入自定义镜像）</label>
-          <div class="preset-row">
-            <button type="button" class="preset-btn" data-gfriends-preset="https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/" onclick="selectGfriendsPreset(this.dataset.gfriendsPreset)">jsDelivr（国内直连）</button>
-            <button type="button" class="preset-btn" data-gfriends-preset="https://raw.githubusercontent.com/gfriends/gfriends/master/" onclick="selectGfriendsPreset(this.dataset.gfriendsPreset)">GitHub Raw</button>
-            <span id="gfriendsCustomBadge" class="badge muted" style="display:none;">自定义镜像</span>
+    <div class="settings-stack">
+      <div class="glass-card">
+        <div class="settings-card-head">
+          <div>
+            <h2>MetaTube 服务与刮削</h2>
+            <p class="settings-sub">配置后端连接、并发策略与海报裁切；所有全局项均通过底部「保存设置」统一生效。</p>
           </div>
         </div>
-        <input type="text" id="cfgGfriendsUrl" oninput="syncGfriendsPresetUi()" placeholder="https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;">
-          <button type="button" class="btn sm" id="syncAvatarsBtn" onclick="syncActorAvatars(this)" title="从 Gfriends 头像库与 MetaTube 后台异步补拉缺失演员头像">补拉演员头像</button>
-          <span id="avatarSyncHint" class="tnum" style="font-size:12px;color:var(--text-muted);">已刮作品可一键后台补齐演员头像并同步写入 NFO</span>
+
+        <fieldset class="settings-fieldset">
+          <legend>连接与网络</legend>
+          <div class="settings-grid-3">
+            <div class="field">
+              <label for="cfgUrl">MetaTube Server 地址</label>
+              <input type="url" id="cfgUrl" placeholder="http://127.0.0.1:8080" autocomplete="url">
+            </div>
+            <div class="field">
+              <label for="cfgToken">Bearer Token</label>
+              <input type="password" id="cfgToken" placeholder="留空无鉴权；保留 *** 不修改" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="cfgProxy">HTTP / SOCKS 代理</label>
+              <input type="url" id="cfgProxy" placeholder="如 http://192.168.1.2:7890" autocomplete="off">
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="settings-fieldset">
+          <legend>并发与封面</legend>
+          <div class="settings-grid-3">
+            <div class="field">
+              <label for="cfgConcurrency">并发刮削数（1 ~ 8）</label>
+              <input type="number" id="cfgConcurrency" min="1" max="8" value="3">
+            </div>
+            <div class="field">
+              <label for="cfgTimeout">单次请求超时（秒）</label>
+              <input type="number" id="cfgTimeout" min="3" max="120" value="15">
+            </div>
+            <div class="field">
+              <label for="cfgRetries">失败重试次数（0 ~ 5）</label>
+              <input type="number" id="cfgRetries" min="0" max="5" value="2">
+            </div>
+            <div class="field">
+              <label for="cfgJitter">随机抖动延迟（毫秒）</label>
+              <input type="number" id="cfgJitter" min="0" max="3000" value="120">
+            </div>
+            <div class="field">
+              <label for="cfgCropMode">默认 2:3 海报裁切区</label>
+              <select id="cfgCropMode">
+                <option value="right">右侧主体（推荐）</option>
+                <option value="center">居中裁切</option>
+                <option value="left">左侧裁切</option>
+                <option value="none">不裁切原图</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cfgBadge">MetaTube 水印参数</label>
+              <input type="text" id="cfgBadge" placeholder="留空不加，如 zimu">
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="settings-toggles">
+          <label class="switch-row"><input type="checkbox" id="cfgUseMtImage"> 优先使用 MetaTube 图片代理</label>
+          <label class="switch-row"><input type="checkbox" id="cfgFallback"> 搜索启用 fallback 兜底</label>
+          <label class="switch-row"><input type="checkbox" id="cfgDefaultBlur"> 海报墙默认开启封面模糊</label>
+        </div>
+
+        <div class="settings-actions">
+          <button type="button" class="btn primary" onclick="saveSettings(this)">保存设置</button>
+          <button type="button" class="btn" onclick="testMetaTube(this, true)">测试连通性</button>
+          <span id="mtStatusDesc" aria-live="polite" style="font-size:12.5px;color:var(--text-muted);">修改地址后可点击测试连通性</span>
+        </div>
+        <div id="settingsErr" class="inline-err" role="alert"></div>
+      </div>
+
+      <div class="glass-card">
+        <div class="settings-card-head">
+          <div>
+            <h2>演员头像与映射词库</h2>
+            <p class="settings-sub">远程表通过插件隔离缓存（24h TTL + ETag 304）本地加速，不占用设置存储空间。</p>
+          </div>
+          <div class="mapping-controls">
+            <div class="field">
+              <label for="cfgMappingLang">归一目标语言</label>
+              <select id="cfgMappingLang">
+                <option value="zh_cn">简体中文 (zh_cn)</option>
+                <option value="zh_tw">繁體中文 (zh_tw)</option>
+                <option value="jp">日文原名 (jp)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="source-list">
+          <div class="source-card">
+            <div class="source-card-top">
+              <label class="switch-row"><input type="checkbox" id="cfgGfriendsEnabled"> <strong>Gfriends 演员头像库</strong></label>
+              <div class="preset-row">
+                <button type="button" class="preset-btn" data-preset-target="cfgGfriendsUrl" data-preset-url="https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/" onclick="selectSourcePreset('cfgGfriendsUrl', this.dataset.presetUrl)">jsDelivr</button>
+                <button type="button" class="preset-btn" data-preset-target="cfgGfriendsUrl" data-preset-url="https://raw.githubusercontent.com/gfriends/gfriends/master/" onclick="selectSourcePreset('cfgGfriendsUrl', this.dataset.presetUrl)">GitHub Raw</button>
+                <span id="cfgGfriendsUrlCustomBadge" class="badge muted" style="display:none;">自定义</span>
+              </div>
+            </div>
+            <input type="url" id="cfgGfriendsUrl" aria-label="Gfriends 头像镜像地址" oninput="syncSourcePresetUi('cfgGfriendsUrl')" placeholder="https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/">
+            <div class="source-card-foot">
+              <button type="button" class="btn sm" id="syncAvatarsBtn" onclick="syncActorAvatars(this)" title="从 Gfriends 头像库与 MetaTube 后台异步补拉缺失演员头像">补拉演员头像</button>
+              <span id="avatarSyncHint" class="tnum" style="font-size:12px;color:var(--text-muted);">已刮作品可一键后台补齐演员头像并同步写入 NFO</span>
+            </div>
+          </div>
+
+          <div class="source-card">
+            <div class="source-card-top">
+              <label class="switch-row"><input type="checkbox" id="cfgActorMappingEnabled"> <strong>远程女优别名归一表</strong></label>
+              <div class="preset-row">
+                <button type="button" class="preset-btn" data-preset-target="cfgActorMappingUrl" data-preset-url="https://cdn.jsdelivr.net/gh/zaiwuli/Jav-Actors-Mapping@main/actor-mapping.xml" onclick="selectSourcePreset('cfgActorMappingUrl', this.dataset.presetUrl)">Jav-Actors-Mapping</button>
+                <button type="button" class="preset-btn" data-preset-target="cfgActorMappingUrl" data-preset-url="https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_actor.xml" onclick="selectSourcePreset('cfgActorMappingUrl', this.dataset.presetUrl)">MDCx</button>
+                <button type="button" class="preset-btn" data-preset-target="cfgActorMappingUrl" data-preset-url="https://cdn.jsdelivr.net/gh/Yuukiy/JavSP@master/data/actress_alias.json" onclick="selectSourcePreset('cfgActorMappingUrl', this.dataset.presetUrl)">JavSP</button>
+                <span id="cfgActorMappingUrlCustomBadge" class="badge muted" style="display:none;">自定义</span>
+              </div>
+            </div>
+            <input type="url" id="cfgActorMappingUrl" aria-label="远程女优别名映射表地址" oninput="syncSourcePresetUi('cfgActorMappingUrl')" placeholder="https://cdn.jsdelivr.net/gh/zaiwuli/Jav-Actors-Mapping@main/actor-mapping.xml">
+          </div>
+
+          <div class="source-card">
+            <div class="source-card-top">
+              <label class="switch-row"><input type="checkbox" id="cfgGenreMappingEnabled"> <strong>远程标签 / 类别清洗表</strong></label>
+              <div class="preset-row">
+                <button type="button" class="preset-btn" data-preset-target="cfgGenreMappingUrl" data-preset-url="https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_info.xml" onclick="selectSourcePreset('cfgGenreMappingUrl', this.dataset.presetUrl)">MDCx</button>
+                <button type="button" class="preset-btn" data-preset-target="cfgGenreMappingUrl" data-preset-url="https://cdn.jsdelivr.net/gh/CdricZhang/AVDCx@main/mapping_info.xml" onclick="selectSourcePreset('cfgGenreMappingUrl', this.dataset.presetUrl)">AVDCx</button>
+                <span id="cfgGenreMappingUrlCustomBadge" class="badge muted" style="display:none;">自定义</span>
+              </div>
+            </div>
+            <input type="url" id="cfgGenreMappingUrl" aria-label="远程标签清洗表地址" oninput="syncSourcePresetUi('cfgGenreMappingUrl')" placeholder="https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_info.xml">
+          </div>
+        </div>
+
+        <div class="settings-toggles">
+          <label class="switch-row"><input type="checkbox" id="cfgMappingApplyNfo"> 写入 NFO 时同步归一女优名并清洗标签（尊重已锁定字段）</label>
+        </div>
+
+        <div class="settings-actions">
+          <button type="button" class="btn primary" onclick="saveSettings(this)">保存设置</button>
+          <span class="settings-sub" style="margin:0;">切换词库或语言后保存，海报墙将自动刷新生效</span>
         </div>
       </div>
 
-      <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;">
-        <label class="switch-row"><input type="checkbox" id="cfgUseMtImage"> 优先使用 MetaTube 图片代理接口</label>
-        <label class="switch-row"><input type="checkbox" id="cfgFallback"> MetaTube 搜索启用 fallback</label>
-        <label class="switch-row"><input type="checkbox" id="cfgDefaultBlur"> 默认开启封面模糊</label>
-        <label class="switch-row"><input type="checkbox" id="cfgGfriendsEnabled"> 启用 Gfriends 演员头像主源</label>
-      </div>
-
-      <div class="field" style="margin-top:12px;">
-        <label for="cfgWhitelist">图片直连域名白名单（每行一个域名，防 SSRF）</label>
-        <textarea id="cfgWhitelist" rows="4"></textarea>
-      </div>
-
-      <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        <button type="button" class="btn primary" onclick="saveSettings(this)">保存全局设置</button>
-        <button type="button" class="btn" onclick="testMetaTube(this, true)">测试 MetaTube 连通性</button>
-        <span id="mtStatusDesc" style="font-size:12.5px;color:var(--text-muted);">保存或修改地址后可点击测试连通性</span>
-      </div>
-      <div id="settingsErr" class="inline-err" role="alert"></div>
-    </div>
-
-    <div class="glass-card">
-      <h2>女优别名归一表（用于海报墙聚合，每行一条：别名=标准名）</h2>
-      <textarea id="cfgAliases" rows="6" style="width:100%;" placeholder="鬼頭桃菜=三上悠亚"></textarea>
-      <div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
-        <button type="button" class="btn primary" id="saveAliasesBtn" onclick="saveAliases(this)">保存别名表</button>
-      </div>
-      <div id="aliasesErr" class="inline-err" role="alert"></div>
+      <details class="adv-details">
+        <summary>高级设置（图片直连白名单 / 手动别名覆盖）</summary>
+        <div class="adv-body">
+          <div class="field">
+            <label for="cfgWhitelist">图片直连域名白名单（防 SSRF，每行一个域名；随上方「保存设置」一并保存）</label>
+            <textarea id="cfgWhitelist" rows="4" spellcheck="false"></textarea>
+          </div>
+          <div class="field">
+            <label for="cfgAliases">手动女优别名覆盖（优先于远程映射表，每行一条：别名=标准名）</label>
+            <textarea id="cfgAliases" rows="4" spellcheck="false" placeholder="仅填需要覆盖远程表的条目，如：鬼頭桃菜=三上悠亚"></textarea>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="btn sm" id="saveAliasesBtn" onclick="saveAliases(this)">保存手动别名</button>
+            <span class="settings-sub" style="margin:0;">留空则完全使用远程映射表</span>
+          </div>
+          <div id="aliasesErr" class="inline-err" role="alert"></div>
+        </div>
+      </details>
     </div>
   </section>
 </div>
@@ -1517,7 +1753,7 @@ function populateFilters(keepLib) {
     if (sel.selectedIndex < 0) sel.selectedIndex = 0;
     return sel.value;
   }
-  if (!keepLib) options('wallLibFilter', '全部已绑定 video 库', appState.libraries.filter(l => l.bound), true);
+  if (!keepLib) options('wallLibFilter', '全部', appState.libraries.filter(l => l.bound), true);
   const allFacetActors = appState.facets.actors || [];
   const prevActor = options('wallActorFilter', '全部演员', allFacetActors);
   const selectedActorObj = prevActor && (allFacetActors.find(a => a.name === prevActor) ||
@@ -2442,28 +2678,29 @@ function renderLogsView() {
     : '<div class="empty-state">当前筛选条件下暂无运行日志。</div>';
 }
 
-function normalizeMirrorUrl(url) {
+function normalizePresetUrl(inputId, url) {
   const s = String(url || '').trim();
-  return s ? (s.endsWith('/') ? s : (s + '/')) : '';
+  if (!s) return '';
+  return inputId === 'cfgGfriendsUrl' ? (s.endsWith('/') ? s : (s + '/')) : s;
 }
 
-function selectGfriendsPreset(url) {
-  const inp = document.getElementById('cfgGfriendsUrl');
+function selectSourcePreset(inputId, url) {
+  const inp = document.getElementById(inputId);
   if (inp) inp.value = url;
-  syncGfriendsPresetUi();
+  syncSourcePresetUi(inputId);
 }
 
-function syncGfriendsPresetUi() {
-  const inp = document.getElementById('cfgGfriendsUrl');
-  const cur = normalizeMirrorUrl(inp ? inp.value : '');
+function syncSourcePresetUi(inputId) {
+  const inp = document.getElementById(inputId);
+  const cur = normalizePresetUrl(inputId, inp ? inp.value : '');
   let matched = false;
-  document.querySelectorAll('[data-gfriends-preset]').forEach((btn) => {
-    const target = normalizeMirrorUrl(btn.dataset.gfriendsPreset);
+  document.querySelectorAll('[data-preset-target="' + inputId + '"]').forEach((btn) => {
+    const target = normalizePresetUrl(inputId, btn.dataset.presetUrl);
     const isHit = Boolean(cur) && cur === target;
     btn.classList.toggle('active', isHit);
     if (isHit) matched = true;
   });
-  const customBadge = document.getElementById('gfriendsCustomBadge');
+  const customBadge = document.getElementById(inputId + 'CustomBadge');
   if (customBadge) {
     const isCustom = Boolean(cur) && !matched;
     customBadge.style.display = isCustom ? 'inline-flex' : 'none';
@@ -2483,13 +2720,20 @@ function renderSettings() {
   document.getElementById('cfgCropMode').value = s.image_crop_mode || 'right';
   document.getElementById('cfgBadge').value = s.image_badge || '';
   document.getElementById('cfgGfriendsUrl').value = s.gfriends_base_url || 'https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/';
-  syncGfriendsPresetUi();
+  document.getElementById('cfgActorMappingUrl').value = s.actor_mapping_url || 'https://cdn.jsdelivr.net/gh/zaiwuli/Jav-Actors-Mapping@main/actor-mapping.xml';
+  document.getElementById('cfgGenreMappingUrl').value = s.genre_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_info.xml';
+  document.getElementById('cfgMappingLang').value = s.mapping_lang || 'zh_cn';
+  syncSourcePresetUi('cfgGfriendsUrl');
+  syncSourcePresetUi('cfgActorMappingUrl');
+  syncSourcePresetUi('cfgGenreMappingUrl');
   document.getElementById('cfgUseMtImage').checked = s.use_metatube_image_proxy !== false;
   document.getElementById('cfgFallback').checked = s.fallback_search !== false;
   document.getElementById('cfgDefaultBlur').checked = s.default_blur_cover !== false;
   document.getElementById('cfgGfriendsEnabled').checked = s.gfriends_enabled !== false;
+  document.getElementById('cfgActorMappingEnabled').checked = s.actor_mapping_enabled !== false;
+  document.getElementById('cfgGenreMappingEnabled').checked = s.genre_mapping_enabled !== false;
+  document.getElementById('cfgMappingApplyNfo').checked = s.mapping_apply_nfo !== false;
   document.getElementById('cfgWhitelist').value = (s.image_whitelist || []).join('\n');
-
 }
 
 function renderAliases() {
@@ -2540,10 +2784,18 @@ async function saveSettings(btn) {
     fallback_search: document.getElementById('cfgFallback').checked,
     default_blur_cover: document.getElementById('cfgDefaultBlur').checked,
     gfriends_enabled: document.getElementById('cfgGfriendsEnabled').checked,
+    mapping_lang: document.getElementById('cfgMappingLang').value,
+    mapping_apply_nfo: document.getElementById('cfgMappingApplyNfo').checked,
+    actor_mapping_enabled: document.getElementById('cfgActorMappingEnabled').checked,
+    actor_mapping_url: document.getElementById('cfgActorMappingUrl').value.trim(),
+    genre_mapping_enabled: document.getElementById('cfgGenreMappingEnabled').checked,
+    genre_mapping_url: document.getElementById('cfgGenreMappingUrl').value.trim(),
     image_whitelist: whitelist
   };
   try {
     appState.settings = await apiFetch('/settings', { method: 'PUT', body });
+    wallReady = false;
+    dirtyViews.wall = true;
     renderSummary();
     recordLocalLog('info', '已保存 MetaTube 插件全局设置');
     flashButton(btn, '已保存 ✓');
