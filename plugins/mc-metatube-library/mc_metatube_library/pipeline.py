@@ -53,7 +53,7 @@ from .parser import extract_code, normalize_manual_code, safe_work_id
 from .storage import SplitKeyStorage
 
 PLUGIN_ID = "mc-metatube-library"
-VERSION = "0.1.15"
+VERSION = "0.1.16"
 JOB_TYPE_SYNC = f"{PLUGIN_ID}:sync"
 OVERVIEW_TTL_SECONDS = 60.0
 MISSING_STREAK_THRESHOLD = 3
@@ -95,6 +95,10 @@ class PluginSettings(BaseModel):
     gfriends_base_url: str = Field(
         default=DEFAULT_GFRIENDS_BASE_URL,
         description="Gfriends Filetree.json 与头像仓库镜像基地址",
+    )
+    metatube_avatar_fallback: bool = Field(
+        default=False,
+        description="Gfriends 未命中时允许回退 MetaTube 检索演员头像（默认关闭以提速）",
     )
     mapping_lang: str = Field(
         default="zh_cn",
@@ -236,6 +240,10 @@ class MetaTubeEngine:
         self.gfriends = GfriendsClient(adapter.files, storage, http_client=http_client)
         self.mappings = MappingClient(adapter.files, storage, http_client=http_client)
         self._http_client = http_client
+        self._proxy_http_client: Optional[httpx.AsyncClient] = None
+        self._proxy_http_key: str = ""
+        self._lazy_avatar_sem = asyncio.Semaphore(8)
+        self._avatar_inflight: Dict[str, asyncio.Future[Optional[bytes]]] = {}
         self.jobs_client = jobs_client
         self.log = log or logging.getLogger(PLUGIN_ID)
         self._code_locks: Dict[str, asyncio.Lock] = {}
@@ -292,6 +300,39 @@ class MetaTubeEngine:
                 t.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        if self._proxy_http_client is not None:
+            client_to_close = self._proxy_http_client
+            self._proxy_http_client = None
+            self._proxy_http_key = ""
+            try:
+                await client_to_close.aclose()
+            except Exception:
+                pass
+
+    def _get_http_client(self, proxy: str = "", timeout: float = 20.0) -> Optional[httpx.AsyncClient]:
+        """复用全局连接池；配置代理时按代理地址缓存长驻连接池，避免逐请求重建握手。"""
+        clean_proxy = str(proxy or "").strip()
+        if not clean_proxy:
+            return self._http_client
+        if self._proxy_http_client is not None and self._proxy_http_key == clean_proxy:
+            return self._proxy_http_client
+        old = self._proxy_http_client
+        common_kw: Dict[str, Any] = {
+            "timeout": max(10.0, float(timeout or 20.0)),
+            "follow_redirects": True,
+            "limits": httpx.Limits(max_connections=32, max_keepalive_connections=16),
+        }
+        try:
+            self._proxy_http_client = httpx.AsyncClient(proxy=clean_proxy, **common_kw)
+        except TypeError:
+            self._proxy_http_client = httpx.AsyncClient(proxies=clean_proxy, **common_kw)
+        self._proxy_http_key = clean_proxy
+        if old is not None:
+            try:
+                asyncio.get_running_loop().create_task(old.aclose())
+            except RuntimeError:
+                pass
+        return self._proxy_http_client
 
     def _code_lock(self, code: str) -> asyncio.Lock:
         key = (code or "").upper()
@@ -352,6 +393,9 @@ class MetaTubeEngine:
                 "actor_mapping_url",
                 "genre_mapping_enabled",
                 "genre_mapping_url",
+                "gfriends_enabled",
+                "gfriends_base_url",
+                "metatube_avatar_fallback",
             )
         )
         await self.storage.save_settings_raw(updated.model_dump())
@@ -376,16 +420,35 @@ class MetaTubeEngine:
             proxy=cfg.proxy,
             timeout=max(15.0, float(cfg.timeout_seconds)),
             allow_network=allow_network,
+            http_client=self._get_http_client(cfg.proxy, cfg.timeout_seconds),
+        )
+
+    async def _get_gfriends_index(
+        self,
+        cfg: PluginSettings,
+        *,
+        allow_network: bool = True,
+        force_refresh: bool = False,
+    ) -> Any:
+        if not cfg.gfriends_enabled or not cfg.gfriends_base_url:
+            return None
+        return await self.gfriends.get_index(
+            cfg.gfriends_base_url,
+            proxy=cfg.proxy,
+            timeout=cfg.timeout_seconds,
+            force_refresh=force_refresh,
+            allow_network=allow_network,
+            http_client=self._get_http_client(cfg.proxy, cfg.timeout_seconds),
         )
 
     async def get_effective_actor_aliases(
-        self, cfg: Optional[PluginSettings] = None
+        self, cfg: Optional[PluginSettings] = None, *, allow_network: bool = True
     ) -> Dict[str, str]:
         """合并生效的女优别名表：内置兜底 < 远程映射表 < 用户手动覆盖。"""
         settings = cfg or await self.get_settings()
         manual, remote = await asyncio.gather(
             self.storage.get_actor_aliases(),
-            self._get_remote_actor_aliases(settings),
+            self._get_remote_actor_aliases(settings, allow_network=allow_network),
         )
         merged = dict(DEFAULT_ACTOR_ALIASES)
         merged.update(remote)
@@ -404,6 +467,7 @@ class MetaTubeEngine:
             proxy=settings.proxy,
             timeout=max(15.0, float(settings.timeout_seconds)),
             allow_network=allow_network,
+            http_client=self._get_http_client(settings.proxy, settings.timeout_seconds),
         )
 
     def _prepare_work_for_nfo(
@@ -448,8 +512,8 @@ class MetaTubeEngine:
         return aliases.get(n, n)
 
     def _make_mt_client(self, cfg: PluginSettings) -> Tuple[MetaTubeClient, bool]:
-        # 若注入了测试 client 则复用；若配置了代理则创建独立 client
-        use_ext = self._http_client if not cfg.proxy else None
+        # 统一复用全局/代理长驻连接池
+        use_ext = self._get_http_client(cfg.proxy, cfg.timeout_seconds)
         client = MetaTubeClient(
             cfg.metatube_url,
             token=cfg.metatube_token,
@@ -679,7 +743,7 @@ class MetaTubeEngine:
                 token=cfg.metatube_token,
                 proxy=cfg.proxy,
                 timeout=cfg.timeout_seconds,
-                http_client=self._http_client if not cfg.proxy else None,
+                http_client=self._get_http_client(cfg.proxy, cfg.timeout_seconds),
             )
             if raw_cover:
                 fanart_bytes = normalize_fanart_jpeg(raw_cover)
@@ -694,7 +758,7 @@ class MetaTubeEngine:
                     token=cfg.metatube_token,
                     proxy=cfg.proxy,
                     timeout=cfg.timeout_seconds,
-                    http_client=self._http_client if not cfg.proxy else None,
+                    http_client=self._get_http_client(cfg.proxy, cfg.timeout_seconds),
                 )
             if source_for_crop:
                 poster_bytes = crop_poster_jpeg(source_for_crop, crop_mode=crop_mode)
@@ -744,6 +808,18 @@ class MetaTubeEngine:
             cached_thumb = str(existing_meta.get("thumb_url") or known_thumb_url or "").strip()
             if not force and await self.image_cache.avatar_exists(akey):
                 return {"ok": True, "thumb_url": cached_thumb, "source": str(existing_meta.get("source") or "cache")}
+            # 兼容旧别名（如切换中文标准名前的日文名缓存），避免重复外网下载
+            if not force:
+                for alt in (raw_name, *alias_names):
+                    alt_name = str(alt or "").strip()
+                    if not alt_name:
+                        continue
+                    alt_key = actor_avatar_key(alt_name)
+                    if alt_key and alt_key != akey:
+                        legacy_bytes = await self.image_cache.read_avatar(alt_key)
+                        if legacy_bytes:
+                            await self.image_cache.save_avatar(akey, legacy_bytes)
+                            return {"ok": True, "thumb_url": cached_thumb, "source": "cache"}
             now = int(time.time())
             if not force:
                 if existing_meta.get("status") == "miss" and int(existing_meta.get("next_retry_at") or 0) > now:
@@ -751,9 +827,10 @@ class MetaTubeEngine:
 
             settings = cfg or await self.get_settings()
             whitelist = self._effective_image_whitelist(settings)
+            shared_http = self._get_http_client(settings.proxy, settings.timeout_seconds)
             owned_mt = False
             client = mt_client
-            if client is None and settings.metatube_url:
+            if client is None and settings.metatube_avatar_fallback and settings.metatube_url:
                 client, owned_mt = self._make_mt_client(settings)
 
             raw_bytes: Optional[bytes] = None
@@ -769,18 +846,14 @@ class MetaTubeEngine:
                         token=settings.metatube_token,
                         proxy=settings.proxy,
                         timeout=settings.timeout_seconds,
-                        http_client=self._http_client if not settings.proxy else None,
+                        http_client=shared_http,
                     )
                     if raw_bytes:
                         source = "thumb"
 
                 # 源 A（主力极速源）：Gfriends Filetree.json 索引（支持别名表与 AI-Fix 优先）
                 if raw_bytes is None and settings.gfriends_enabled and settings.gfriends_base_url:
-                    gf_idx = await self.gfriends.get_index(
-                        settings.gfriends_base_url,
-                        proxy=settings.proxy,
-                        timeout=settings.timeout_seconds,
-                    )
+                    gf_idx = await self._get_gfriends_index(settings, allow_network=True)
                     if gf_idx is not None:
                         cand_names: List[str] = []
                         for n in (raw_name, cname, *alias_names):
@@ -796,15 +869,15 @@ class MetaTubeEngine:
                                 token=settings.metatube_token,
                                 proxy=settings.proxy,
                                 timeout=settings.timeout_seconds,
-                                http_client=self._http_client if not settings.proxy else None,
+                                http_client=shared_http,
                             )
                             if gf_bytes:
                                 raw_bytes = gf_bytes
                                 resolved_url = gf_url
                                 source = "gfriends"
 
-                # 源 B（互补源）：MetaTube Server /v1/actors/search
-                if raw_bytes is None and client is not None and settings.metatube_url:
+                # 源 B（可选互补源，默认关闭）：MetaTube Server /v1/actors/search
+                if raw_bytes is None and settings.metatube_avatar_fallback and client is not None and settings.metatube_url:
                     search_names: List[str] = []
                     for cand in (raw_name, cname, *alias_names):
                         s = str(cand or "").strip()
@@ -812,7 +885,7 @@ class MetaTubeEngine:
                             search_names.append(s)
 
                     info: Dict[str, str] = {}
-                    for qname in search_names[:4]:
+                    for qname in search_names[:2]:
                         info = await client.fetch_actor_avatar_url(qname, fallback=settings.fallback_search)
                         if info.get("url") or (info.get("provider") and info.get("id")):
                             break
@@ -832,7 +905,7 @@ class MetaTubeEngine:
                             token=settings.metatube_token,
                             proxy=settings.proxy,
                             timeout=settings.timeout_seconds,
-                            http_client=self._http_client if not settings.proxy else None,
+                            http_client=shared_http,
                         )
 
                     if raw_bytes is None and not settings.use_metatube_image_proxy and a_prov and a_id:
@@ -885,57 +958,183 @@ class MetaTubeEngine:
                 rev.setdefault(c, []).append(a)
         return rev
 
+    def _build_avatar_lookup_table(
+        self,
+        works_map: Dict[str, Dict[str, Any]],
+        aliases: Dict[str, str],
+        gf_idx: Any,
+    ) -> Dict[str, Dict[str, Any]]:
+        """在内存中合并本地 Gfriends 索引与女优别名归一表，生成 actor_key -> 解析信息 最终表（毫秒级）。"""
+        rev_aliases = self._reverse_aliases_map(aliases)
+        table: Dict[str, Dict[str, Any]] = {}
+        for w in works_map.values():
+            for a in w.get("actors") or []:
+                raw_name = str(a.get("name") if isinstance(a, dict) else a or "").strip()
+                if not raw_name:
+                    continue
+                thumb = str(a.get("thumb") or "").strip() if isinstance(a, dict) else ""
+                cname = self._canonical_actor(raw_name, aliases)
+                if not cname:
+                    continue
+                akey = actor_avatar_key(cname)
+                entry = table.get(akey)
+                if entry is None:
+                    alias_list = rev_aliases.get(cname, ())
+                    cand_names: List[str] = []
+                    alias_keys: List[str] = []
+                    for n in (raw_name, cname, *alias_list):
+                        s = str(n or "").strip()
+                        if s and s not in cand_names:
+                            cand_names.append(s)
+                            ak = actor_avatar_key(s)
+                            if ak and ak != akey and ak not in alias_keys:
+                                alias_keys.append(ak)
+                    gf_url = gf_idx.lookup(cand_names) if gf_idx is not None else ""
+                    table[akey] = {
+                        "cname": cname,
+                        "raw_name": raw_name,
+                        "gfriends_url": gf_url or "",
+                        "known_thumb": thumb,
+                        "alias_keys": tuple(alias_keys),
+                    }
+                else:
+                    if thumb and not entry["known_thumb"]:
+                        entry["known_thumb"] = thumb
+                    raw_key = actor_avatar_key(raw_name)
+                    if raw_key and raw_key != akey and raw_key not in entry["alias_keys"]:
+                        entry["alias_keys"] = (*entry["alias_keys"], raw_key)
+                    if not entry["gfriends_url"] and gf_idx is not None:
+                        gf_url = gf_idx.lookup((raw_name,))
+                        if gf_url:
+                            entry["gfriends_url"] = gf_url
+        return table
+
+    async def get_or_fetch_actor_avatar(self, actor_key: str) -> Optional[bytes]:
+        """本地优先读取演员头像；未落盘时按内存最终表按需懒加载到本地缓存（同 key 并发去重）。"""
+        akey = str(actor_key or "").strip()
+        if not akey:
+            return None
+        data = await self.image_cache.read_avatar(akey)
+        if data:
+            return data
+
+        snap = self._wall_snapshot
+        if snap is None:
+            snap = await self._get_wall_snapshot()
+        entry = (snap.get("avatar_resolve_map") or {}).get(akey)
+        if not entry:
+            return None
+
+        # 兼容旧别名（如日文原名）已有本地缓存，免重下直接迁移复用
+        for legacy_key in entry.get("alias_keys") or ():
+            legacy_bytes = await self.image_cache.read_avatar(legacy_key)
+            if legacy_bytes:
+                try:
+                    await self.image_cache.save_avatar(akey, legacy_bytes)
+                except Exception:
+                    pass
+                return legacy_bytes
+
+        url = str(entry.get("gfriends_url") or entry.get("known_thumb") or "").strip()
+        if not url:
+            return None
+
+        existing_fut = self._avatar_inflight.get(akey)
+        if existing_fut is not None:
+            return await existing_fut
+
+        loop = asyncio.get_running_loop()
+        fut: asyncio.Future[Optional[bytes]] = loop.create_future()
+        self._avatar_inflight[akey] = fut
+        try:
+            async with self._lazy_avatar_sem:
+                # 二次检查本地缓存，防止排队期间已被写入
+                cached = await self.image_cache.read_avatar(akey)
+                if cached:
+                    fut.set_result(cached)
+                    return cached
+                cfg = self._settings_cache or await self.get_settings()
+                whitelist = self._effective_image_whitelist(cfg)
+                raw_bytes = await download_image_bytes(
+                    url,
+                    whitelist=whitelist,
+                    metatube_base_url=cfg.metatube_url,
+                    token=cfg.metatube_token,
+                    proxy=cfg.proxy,
+                    timeout=cfg.timeout_seconds,
+                    http_client=self._get_http_client(cfg.proxy, cfg.timeout_seconds),
+                )
+                cropped = crop_avatar_jpeg(raw_bytes, size=240) if raw_bytes else None
+                if cropped:
+                    await self.image_cache.save_avatar(akey, cropped)
+                    try:
+                        await self.storage.save_actor_meta(
+                            akey,
+                            {
+                                "name": entry.get("cname") or "",
+                                "status": "ok",
+                                "thumb_url": url,
+                                "source": "gfriends" if entry.get("gfriends_url") else "thumb",
+                                "updated_at": int(time.time()),
+                                "next_retry_at": 0,
+                            },
+                        )
+                    except Exception:
+                        pass
+                fut.set_result(cropped)
+                return cropped
+        except Exception:
+            if not fut.done():
+                fut.set_result(None)
+            return None
+        finally:
+            self._avatar_inflight.pop(akey, None)
+
     async def _ensure_work_actor_avatars(
         self,
         work: Dict[str, Any],
         cfg: PluginSettings,
         mt_client: Optional[MetaTubeClient],
     ) -> bool:
-        """为作品演职员补齐插件头像缓存并回填 actors[].thumb（用于 NFO <thumb> 点亮原生演职员头像）。"""
+        """刮削阶段毫秒级查本地合并表回填 actors[].thumb（不再阻塞下载裁切，海报墙按需懒缓存）。"""
         actors = work.get("actors") or []
         if not actors:
             return False
         changed_thumb = False
         try:
-            aliases = await self.get_effective_actor_aliases(cfg)
+            aliases, gf_idx = await asyncio.gather(
+                self.get_effective_actor_aliases(cfg, allow_network=False),
+                self._get_gfriends_index(cfg, allow_network=False),
+            )
+            if gf_idx is None:
+                return False
             rev_aliases = self._reverse_aliases_map(aliases)
-            sem = asyncio.Semaphore(max(1, min(int(cfg.concurrency), 4)))
-
-            async def _resolve_one(idx: int, a: Any) -> Tuple[int, str]:
-                raw_name = a.get("name") if isinstance(a, dict) else str(a)
-                thumb = str(a.get("thumb") or "").strip() if isinstance(a, dict) else ""
+            updated_actors = list(actors)
+            for idx, a in enumerate(updated_actors):
+                raw_name = str(a.get("name") if isinstance(a, dict) else a or "").strip()
+                if not raw_name:
+                    continue
+                cur_thumb = str(a.get("thumb") or "").strip() if isinstance(a, dict) else ""
+                if cur_thumb:
+                    continue
                 cname = self._canonical_actor(raw_name, aliases)
                 if not cname:
-                    return idx, ""
-                async with sem:
-                    try:
-                        res = await self.ensure_actor_avatar(
-                            cname,
-                            raw_name=str(raw_name or "").strip(),
-                            alias_names=rev_aliases.get(cname, ()),
-                            known_thumb_url=thumb,
-                            cfg=cfg,
-                            mt_client=mt_client,
-                        )
-                        return idx, str(res.get("thumb_url") or "").strip()
-                    except Exception:
-                        return idx, ""
-
-            results = await asyncio.gather(*(_resolve_one(i, a) for i, a in enumerate(actors)))
-            updated_actors = list(actors)
-            for idx, resolved_url in results:
+                    continue
+                cand_names: List[str] = []
+                for n in (raw_name, cname, *rev_aliases.get(cname, ())):
+                    s = str(n or "").strip()
+                    if s and s not in cand_names:
+                        cand_names.append(s)
+                resolved_url = gf_idx.lookup(cand_names) or ""
                 if not resolved_url.startswith(("http://", "https://")):
                     continue
-                cur = updated_actors[idx]
-                if isinstance(cur, dict):
-                    if not str(cur.get("thumb") or "").strip():
-                        new_entry = dict(cur)
-                        new_entry["thumb"] = resolved_url
-                        updated_actors[idx] = new_entry
-                        changed_thumb = True
-                elif isinstance(cur, str) and cur.strip():
-                    updated_actors[idx] = {"name": cur.strip(), "role": "", "thumb": resolved_url}
-                    changed_thumb = True
+                if isinstance(a, dict):
+                    new_entry = dict(a)
+                    new_entry["thumb"] = resolved_url
+                    updated_actors[idx] = new_entry
+                else:
+                    updated_actors[idx] = {"name": raw_name, "role": "", "thumb": resolved_url}
+                changed_thumb = True
             if changed_thumb:
                 work["actors"] = updated_actors
         except Exception:
@@ -1054,11 +1253,7 @@ class MetaTubeEngine:
 
             # 阶段 1：预热 Gfriends Filetree 索引（仅一次网络/缓存检查，避免所有并发 Worker 挤在一起等）
             if to_fetch and cfg.gfriends_enabled and cfg.gfriends_base_url:
-                gf_idx = await self.gfriends.get_index(
-                    cfg.gfriends_base_url,
-                    proxy=cfg.proxy,
-                    timeout=cfg.timeout_seconds,
-                )
+                gf_idx = await self._get_gfriends_index(cfg, allow_network=True)
                 if gf_idx is not None:
                     st["gfriends_status"] = f"ok ({gf_idx.size})"
                 else:
@@ -1070,8 +1265,11 @@ class MetaTubeEngine:
 
             # 阶段 2：并发抓取与裁切演员头像（逐条实时更新进度）
             st["phase"] = "fetching"
-            mt_client, owned_mt = self._make_mt_client(cfg)
-            sem = asyncio.Semaphore(max(1, min(int(cfg.concurrency), 6)))
+            mt_client: Optional[MetaTubeClient] = None
+            owned_mt = False
+            if cfg.metatube_avatar_fallback and cfg.metatube_url:
+                mt_client, owned_mt = self._make_mt_client(cfg)
+            sem = asyncio.Semaphore(max(4, min(int(cfg.concurrency) * 3, 12)))
             resolved_urls_by_key: Dict[str, str] = {}
 
             if update_nfo and already_cached > 0:
@@ -1164,17 +1362,23 @@ class MetaTubeEngine:
                             nfo_jobs.append((lid, it, works_map[wid]))
 
                 st["nfo_total"] = len(nfo_jobs)
-                for lid, it, w in nfo_jobs:
-                    paths = sidecar_paths_for(str(it["file_path"]))
-                    nfo_work = self._prepare_work_for_nfo(w, cfg, aliases, genre_mapping)
-                    nfo_xml = render_nfo(nfo_work, part_index=it.get("part_index"))
-                    if await self.adapter.write_text(paths["nfo"], nfo_xml):
-                        st["nfo_rewritten"] += 1
-                        try:
-                            await self.adapter.refresh_item_metadata(lid, int(it["mc_item_id"]))
-                        except Exception:
-                            pass
-                    st["nfo_current"] += 1
+                nfo_sem = asyncio.Semaphore(4)
+
+                async def _rewrite_one_nfo(lid: int, it: Dict[str, Any], w: Dict[str, Any]) -> None:
+                    async with nfo_sem:
+                        paths = sidecar_paths_for(str(it["file_path"]))
+                        nfo_work = self._prepare_work_for_nfo(w, cfg, aliases, genre_mapping)
+                        nfo_xml = render_nfo(nfo_work, part_index=it.get("part_index"))
+                        if await self.adapter.write_text(paths["nfo"], nfo_xml):
+                            st["nfo_rewritten"] += 1
+                            try:
+                                await self.adapter.refresh_item_metadata(lid, int(it["mc_item_id"]))
+                            except Exception:
+                                pass
+                        st["nfo_current"] += 1
+
+                if nfo_jobs:
+                    await asyncio.gather(*(_rewrite_one_nfo(lid, it, w) for lid, it, w in nfo_jobs))
 
             st["phase"] = "done"
             st["running"] = False
@@ -1204,7 +1408,8 @@ class MetaTubeEngine:
             st["finished_at"] = int(time.time())
             raise
         finally:
-            self.invalidate_wall_cache()
+            if self._wall_snapshot is not None:
+                self._wall_snapshot["views"].clear()
             if st.get("running"):
                 st["running"] = False
                 st["finished_at"] = int(time.time())
@@ -2435,6 +2640,11 @@ class MetaTubeEngine:
             else:
                 payload["work_id"] = wid
                 snap["works_map"][wid] = payload
+                # 增量补充新作品演员到内存最终表
+                extra = self._build_avatar_lookup_table(
+                    {wid: payload}, snap.get("aliases") or {}, snap.get("gfriends_index")
+                )
+                snap.setdefault("avatar_resolve_map", {}).update(extra)
             snap["views"].clear()
 
         self._apply_or_buffer_patch(_apply)
@@ -2501,6 +2711,9 @@ class MetaTubeEngine:
             merged.update(manual)
             snap["manual_aliases"] = dict(manual)
             snap["aliases"] = merged
+            snap["avatar_resolve_map"] = self._build_avatar_lookup_table(
+                snap["works_map"], merged, snap.get("gfriends_index")
+            )
             snap["views"].clear()
 
         self._apply_or_buffer_patch(_apply)
@@ -2591,15 +2804,17 @@ class MetaTubeEngine:
                         self.image_cache.list_cached_avatars(),
                         self.get_settings(),
                     )
-                # 持锁冷加载仅读本地缓存，严禁阻塞等待外网映射表拉取
-                items, remote_aliases, genre_mapping = await asyncio.gather(
+                # 持锁冷加载仅读本地缓存，三张外部表（别名/标签/Gfriends）均严禁阻塞等待外网
+                items, remote_aliases, genre_mapping, gf_idx = await asyncio.gather(
                     self.storage.list_items_multi(cfgs.keys()),
                     self._get_remote_actor_aliases(cfg, allow_network=False),
                     self.get_effective_genre_mapping(cfg, allow_network=False),
+                    self._get_gfriends_index(cfg, allow_network=False),
                 )
                 aliases = dict(DEFAULT_ACTOR_ALIASES)
                 aliases.update(remote_aliases)
                 aliases.update(manual_aliases)
+                avatar_resolve_map = self._build_avatar_lookup_table(works, aliases, gf_idx)
                 snapshot: Dict[str, Any] = {
                     "bound_cfgs": cfgs,
                     "works_map": works,
@@ -2607,6 +2822,8 @@ class MetaTubeEngine:
                     "remote_aliases": remote_aliases,
                     "aliases": aliases,
                     "genre_mapping": genre_mapping,
+                    "gfriends_index": gf_idx,
+                    "avatar_resolve_map": avatar_resolve_map,
                     "cached_image_names": images,
                     "cached_avatar_keys": avatars,
                     "items_by_lib": items,
@@ -2624,24 +2841,27 @@ class MetaTubeEngine:
                 self._loading_patches = None
 
     def _schedule_mapping_refresh(self, cfg: PluginSettings) -> None:
-        """后台非阻塞拉取/刷新远程映射表，完成后原地更新内存快照，不阻塞启动与首屏。"""
-        if not (cfg.actor_mapping_enabled and cfg.actor_mapping_url) and not (
-            cfg.genre_mapping_enabled and cfg.genre_mapping_url
-        ):
+        """后台非阻塞拉取/刷新三张远程表（别名/标签/Gfriends），完成后原地更新内存快照与最终头像表。"""
+        need_actor = bool(cfg.actor_mapping_enabled and cfg.actor_mapping_url)
+        need_genre = bool(cfg.genre_mapping_enabled and cfg.genre_mapping_url)
+        need_gf = bool(cfg.gfriends_enabled and cfg.gfriends_base_url)
+        if not (need_actor or need_genre or need_gf):
             return
         if self._mapping_refresh_task is not None and not self._mapping_refresh_task.done():
             return
 
         async def _run() -> None:
             try:
-                remote_aliases, genre_mapping = await asyncio.gather(
+                remote_aliases, genre_mapping, gf_idx = await asyncio.gather(
                     self._get_remote_actor_aliases(cfg, allow_network=True),
                     self.get_effective_genre_mapping(cfg, allow_network=True),
+                    self._get_gfriends_index(cfg, allow_network=True),
                 )
                 snap = self._wall_snapshot
                 if snap is None:
                     return
                 changed = False
+                avatar_table_dirty = False
                 if remote_aliases != snap.get("remote_aliases"):
                     merged = dict(DEFAULT_ACTOR_ALIASES)
                     merged.update(remote_aliases)
@@ -2649,15 +2869,24 @@ class MetaTubeEngine:
                     snap["remote_aliases"] = remote_aliases
                     snap["aliases"] = merged
                     changed = True
+                    avatar_table_dirty = True
                 if genre_mapping != snap.get("genre_mapping"):
                     snap["genre_mapping"] = genre_mapping
                     changed = True
+                if gf_idx is not snap.get("gfriends_index"):
+                    snap["gfriends_index"] = gf_idx
+                    changed = True
+                    avatar_table_dirty = True
+                if avatar_table_dirty:
+                    snap["avatar_resolve_map"] = self._build_avatar_lookup_table(
+                        snap["works_map"], snap["aliases"], snap.get("gfriends_index")
+                    )
                 if changed:
                     snap["views"].clear()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                self.log.warning("后台刷新远程映射表失败: %s", exc)
+                self.log.warning("后台刷新远程映射与头像索引失败: %s", exc)
 
         self._mapping_refresh_task = asyncio.create_task(_run(), name="refresh-mappings")
 
@@ -2697,6 +2926,17 @@ class MetaTubeEngine:
         genre_mapping = snapshot.get("genre_mapping") or {}
         cached_image_names = snapshot["cached_image_names"]
         cached_avatar_keys = snapshot["cached_avatar_keys"]
+        avatar_resolve_map = snapshot.get("avatar_resolve_map") or {}
+
+        def _has_local_or_lazy_avatar(ak: str) -> bool:
+            if ak in cached_avatar_keys:
+                return True
+            entry = avatar_resolve_map.get(ak)
+            if not entry:
+                return False
+            if entry.get("gfriends_url") or entry.get("known_thumb"):
+                return True
+            return any(lk in cached_avatar_keys for lk in (entry.get("alias_keys") or ()))
 
         # 聚合关联条目（自动合并 CD1/CD2 分卷）
         work_items: Dict[str, List[Dict[str, Any]]] = {}
@@ -2740,7 +2980,7 @@ class MetaTubeEngine:
                             "actor_key": akey,
                             "avatar_url": (
                                 f"/api/v1/plugins/{PLUGIN_ID}/actors/{akey}/avatar"
-                                if akey in cached_avatar_keys
+                                if _has_local_or_lazy_avatar(akey)
                                 else None
                             ),
                         }
@@ -2816,7 +3056,7 @@ class MetaTubeEngine:
                     "actor_key": akey,
                     "avatar_url": (
                         f"/api/v1/plugins/{PLUGIN_ID}/actors/{akey}/avatar"
-                        if akey in cached_avatar_keys
+                        if _has_local_or_lazy_avatar(akey)
                         else None
                     ),
                 }
