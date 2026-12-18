@@ -1,11 +1,11 @@
 [plugin]
 id = "sub-115"
 title = "115 云盘追更订阅"
-version = "0.1.0"
-entry = "sub_115"
-runtime = "process"
+version = "0.2.0"
+entry = "native_entry"
+runtime = "inline"
 sdk = "^1.1"
-description = "基于纯 115 Cookie（内置 115 App 扫码登录与 Cookie 有效性自动巡检）的 MovieClaw 115 影视追更插件。零 CD2 依赖、零本地 FUSE 挂载，原生对接 MovieClaw 收藏范围自动分库、同名动漫/真人剧四道防串片防线、待确认收件箱安全兜底、单季隔离/多季分流与可选洗版。"
+description = "基于纯 115 Cookie 的 MovieClaw 115 全端资源搜索转存与追更插件。注册原生虚拟站点 sub-115（聚合 PanSou + Telegram 群）与 115 转存适配器，支持全端原生推荐页搜片一键转存、云端整理入库与定向扫库。"
 
 [requires]
 "host-ops" = "^1.0"
@@ -13,6 +13,9 @@ description = "基于纯 115 Cookie（内置 115 App 扫码登录与 Cookie 有�
 "plugin-routes" = "^1.0"
 "plugin-events" = "^1.0"
 "scheduled-tasks" = "^1.1"
+"site-classes" = "^1.0"
+"site-data-packs" = "^1.0"
+"downloader-adapters" = "^1.0"
 
 [permissions]
 operations = [

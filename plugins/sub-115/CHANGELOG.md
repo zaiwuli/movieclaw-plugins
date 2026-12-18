@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- 切换为 `runtime = "inline"`，零改动 MovieClaw 源码实现全端原生入口（Web / iOS / Android / HarmonyOS / TV）。
+- 注册原生虚拟站点 `sub-115`（聚合 PanSou + Telegram 群），在原生推荐页 → 资源搜索直接可用。
+- 注册 `sub-115 (115 转存)` 下载器适配器与 `dl.downloader.select` 自动分流钩子，点击即异步转存到 115、云端整理入库并触发定向扫库，不干扰默认 qBittorrent。
+
 ## 0.1.0 (2026-12-18)
 
 - 从 `cd2-115-sub` 重构为独立插件 `sub-115`，完全移除 CloudDrive2（proto3/gRPC-Web、CD2 地址/Token、跨挂载检查）。
