@@ -1,0 +1,8 @@
+{
+  "author": "zaiwuli",
+  "author_url": "https://github.com/zaiwuli",
+  "license": "MIT",
+  "origin": "community",
+  "summary": "为选定的其他媒体库批量匹配 MetaTube 资料，生成 NFO、海报与背景图并刷新。",
+  "category": "library"
+}

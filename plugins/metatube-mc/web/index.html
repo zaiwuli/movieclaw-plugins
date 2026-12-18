@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MetaTube</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header><div><h1>MetaTube</h1><p id="connection">后端未配置</p></div><button id="refresh" title="刷新文件列表" aria-label="刷新文件列表">↻</button></header>
+  <p id="error" role="alert" hidden></p>
+  <section id="batch-controls"><h2>媒体库</h2><div id="libraries"></div><button id="batch" type="button">开始自动刮削</button> <button id="stop" type="button">停止</button></section>
+  <section id="task" aria-live="polite"><strong>任务状态</strong><p id="task-text">暂无任务</p><p id="counts"></p><ul id="errors"></ul><a id="detail-link" target="_top" hidden>查看 MC 条目</a></section>
+  <main>
+    <section><h2>单文件刮削</h2><label>媒体库<select id="library"></select></label><div id="items"></div><nav><button id="prev">上一页</button><span id="page">1</span><button id="next">下一页</button></nav></section>
+    <section id="selection"><h2>匹配资料</h2><p id="selected">尚未选择文件</p>
+      <form id="search"><label>视频文件<select id="file" required></select></label><label>番号<input id="number" maxlength="80" required></label><button id="preview" type="submit">查询预览</button></form>
+      <div id="result" hidden><img id="poster" alt="候选海报"><div><h3 id="title"></h3><p id="meta"></p><label>来源<select id="provider"></select></label><p id="warnings"></p><h3>写入位置</h3><ul id="paths"></ul><button id="run" type="button">确认写入并刷新</button></div></div>
+    </section>
+  </main>
+</body>
+</html>
