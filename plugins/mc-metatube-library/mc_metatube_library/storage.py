@@ -42,6 +42,7 @@ KEY_SETTINGS = "settings_v1"
 KEY_LOGS = "run_logs_v1"
 KEY_JOBS = "last_jobs_v1"
 KEY_GFRIENDS_META = "gfriends_meta_v1"
+KEY_MAPPING_META = "mapping_meta_v1"
 
 
 def _json_size(value: Any) -> int:
@@ -499,6 +500,25 @@ class SplitKeyStorage:
                 "entry_count": int(meta.get("entry_count") or 0),
             }
             await self._set_checked(KEY_GFRIENDS_META, payload, scope=SCOPE_GLOBAL, max_bytes=2048)
+
+    # ---- Remote Mapping Cache Metadata ----
+    async def get_mapping_meta(self, kind: str) -> Dict[str, Any]:
+        val = await self._store.get(KEY_MAPPING_META, scope=SCOPE_GLOBAL, default={})
+        if isinstance(val, dict) and isinstance(val.get(kind), dict):
+            return dict(val[kind])
+        return {}
+
+    async def save_mapping_meta(self, kind: str, meta: Dict[str, Any]) -> None:
+        async with self._lock(SCOPE_GLOBAL, KEY_MAPPING_META):
+            cur = await self._store.get(KEY_MAPPING_META, scope=SCOPE_GLOBAL, default={})
+            all_meta: Dict[str, Any] = dict(cur) if isinstance(cur, dict) else {}
+            all_meta[str(kind)] = {
+                "url": str(meta.get("url") or "")[:400],
+                "etag": str(meta.get("etag") or "")[:200],
+                "fetched_at": int(meta.get("fetched_at") or time.time()),
+                "entry_count": int(meta.get("entry_count") or 0),
+            }
+            await self._set_checked(KEY_MAPPING_META, all_meta, scope=SCOPE_GLOBAL, max_bytes=4096)
 
     # ---- Run Logs ----
     async def get_logs(self) -> List[Dict[str, Any]]:
