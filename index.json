@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T07:37:22Z",
+  "generated_at": "2026-12-18T08:05:51Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1614,10 +1614,70 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 1,
-      "latest": "0.1.14",
-      "latest_stable": "0.1.14",
+      "downloads": 3,
+      "latest": "0.1.15",
+      "latest_stable": "0.1.15",
       "versions": [
+        {
+          "version": "0.1.15",
+          "prerelease": false,
+          "released_at": "2026-12-18T08:05:48Z",
+          "yanked": null,
+          "notes": "### 默认远程词库调整\n- 远程女优别名归一表默认源切换为上游官方仓 `sqzw-x/mdcx`（`mapping_actor.xml`），设置页预设保留 `MDCx` 与 `JavSP`（仍支持自定义任意 URL）。\n- **优化冷启动与首屏加载速度**：`_get_wall_snapshot` 持锁路径改为仅读本地 `PLUGIN_FILES` 缓存（`allow_network=False`），远程映射表拉取与 TTL 过期更新移至后台非阻塞任务完成后原地热更新，彻底消除外网慢/超时拖慢启动与 `/state` 首屏的问题。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/mc-metatube-library-v0.1.15",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/mc-metatube-library-v0.1.15/plugins/mc-metatube-library",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/mc-metatube-library-v0.1.15/plugins/mc-metatube-library/README.md",
+            "sha256": "ee506ecc7da7c6e38c52bc83ba9831fbedeb318be3c7de6decdb5198f0acedc1",
+            "size": 3834
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-jobs": "^1.0",
+            "job-handlers": "^1.2",
+            "scheduled-tasks": "^1.1",
+            "library.files.added": "^2.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "library.get",
+              "library.items.list",
+              "library.items.get",
+              "library.items.refresh-metadata",
+              "library.metadata.refresh-library",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "mc-metatube-library-0.1.15.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/mc-metatube-library-v0.1.15/mc-metatube-library-0.1.15.mcplugin",
+              "sha256": "7afe77458c0081e4e691449824c007064a130d8d282bbb27f62b400fc420669b",
+              "size": 145812
+            }
+          ]
+        },
         {
           "version": "0.1.14",
           "prerelease": false,
