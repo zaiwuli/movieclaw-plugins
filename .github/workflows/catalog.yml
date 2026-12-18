@@ -1,9 +1,8 @@
 name: Refresh Catalog
 
 on:
-  schedule:
-    # 每天东京时间 04:30（UTC 19:30）同步官方索引并合并自建插件
-    - cron: "30 19 * * *"
+  # 每 6 小时同步一次官方索引并合并自建插件
+    - cron: "0 */6 * * *"
   workflow_dispatch:
   push:
     branches: [main]
