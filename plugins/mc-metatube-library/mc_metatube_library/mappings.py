@@ -18,7 +18,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 import httpx
 
 DEFAULT_ACTOR_MAPPING_URL = (
-    "https://cdn.jsdelivr.net/gh/zaiwuli/Jav-Actors-Mapping@main/actor-mapping.xml"
+    "https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_actor.xml"
 )
 DEFAULT_GENRE_MAPPING_URL = (
     "https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_info.xml"
@@ -231,6 +231,7 @@ class MappingClient:
         proxy: str = "",
         timeout: float = 20.0,
         force_refresh: bool = False,
+        allow_network: bool = True,
     ) -> Dict[str, str]:
         clean_url = str(url or "").strip()
         if not clean_url or not clean_url.startswith(("http://", "https://")):
@@ -245,7 +246,7 @@ class MappingClient:
             and cached is not None
             and cached[0] == clean_url
             and cached[1] == norm_lang
-            and (now - cached[2]) < MAPPING_TTL_SECONDS
+            and (not allow_network or (now - cached[2]) < MAPPING_TTL_SECONDS)
         ):
             return cached[3]
 
@@ -257,7 +258,7 @@ class MappingClient:
                 and cached is not None
                 and cached[0] == clean_url
                 and cached[1] == norm_lang
-                and (now - cached[2]) < MAPPING_TTL_SECONDS
+                and (not allow_network or (now - cached[2]) < MAPPING_TTL_SECONDS)
             ):
                 return cached[3]
 
@@ -266,21 +267,25 @@ class MappingClient:
             meta_fetched_at = int(meta.get("fetched_at") or 0)
             meta_etag = str(meta.get("etag") or "")
 
-            # 1. 优先命中 24h TTL 内的本地 PLUGIN_FILES gzip 缓存（切换语言直接重解析本地缓存）
-            if not force_refresh and meta_url == clean_url and (now - meta_fetched_at) < MAPPING_TTL_SECONDS:
+            # 1. 优先命中本地 PLUGIN_FILES gzip 缓存（非阻塞模式允许先用过期缓存，不阻断启动）
+            if not force_refresh and meta_url == clean_url and (
+                not allow_network or (now - meta_fetched_at) < MAPPING_TTL_SECONDS
+            ):
                 raw_local = await self._read_cache_bytes(kind)
                 if raw_local:
                     try:
                         parsed = await asyncio.to_thread(parser, raw_local, norm_lang)
-                        self._mem[kind] = (clean_url, norm_lang, now, parsed)
+                        self._mem[kind] = (clean_url, norm_lang, float(meta_fetched_at or now), parsed)
                         return parsed
                     except Exception:
                         pass
+            if not allow_network:
+                return {}
 
             # 2. 网络拉取（支持 gzip 与 If-None-Match 304）
             headers = {
                 "Accept-Encoding": "gzip",
-                "User-Agent": "MovieClaw-MetaTube-Library/0.1.14",
+                "User-Agent": "MovieClaw-MetaTube-Library/0.1.15",
             }
             if meta_etag and meta_url == clean_url and not force_refresh:
                 headers["If-None-Match"] = meta_etag
@@ -355,9 +360,16 @@ class MappingClient:
         proxy: str = "",
         timeout: float = 20.0,
         force_refresh: bool = False,
+        allow_network: bool = True,
     ) -> Dict[str, str]:
         return await self._get_mapping(
-            "actor", url, lang, proxy=proxy, timeout=timeout, force_refresh=force_refresh
+            "actor",
+            url,
+            lang,
+            proxy=proxy,
+            timeout=timeout,
+            force_refresh=force_refresh,
+            allow_network=allow_network,
         )
 
     async def get_genre_mapping(
@@ -368,7 +380,14 @@ class MappingClient:
         proxy: str = "",
         timeout: float = 20.0,
         force_refresh: bool = False,
+        allow_network: bool = True,
     ) -> Dict[str, str]:
         return await self._get_mapping(
-            "genre", url, lang, proxy=proxy, timeout=timeout, force_refresh=force_refresh
+            "genre",
+            url,
+            lang,
+            proxy=proxy,
+            timeout=timeout,
+            force_refresh=force_refresh,
+            allow_network=allow_network,
         )
