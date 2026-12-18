@@ -1,4 +1,4 @@
-"""sub-115 v0.2.0 inline 入口：确保插件根目录在 sys.path，并挂载原生全端桥接。"""
+"""sub-115 v0.2.1 inline 入口：修正 MovieClaw SDK 导入路径，挂载原生全端桥接。"""
 
 from __future__ import annotations
 
@@ -16,22 +16,15 @@ import sub_115 as _core
 from native_bridge import register_native_bridge
 
 PLUGIN_ID = _core.PLUGIN_ID
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 _core.VERSION = VERSION
 
 try:
-    from movieclaw_sdk import (
-        HOST_OPS,
-        PLUGIN_DATA,
-        PLUGIN_EVENTS,
-        PLUGIN_ROUTES,
-        SCHEDULED_TASKS,
-        Context,
-        TaskDefinition,
-        TriggerType,
-        net,
-        plugin,
-    )
+    from movieclaw_api.plugins.keys import PLUGIN_DATA, PLUGIN_ROUTES
+    from movieclaw_scheduler import SCHEDULED_TASKS, TaskDefinition, TriggerType
+    from movieclaw_sdk import Context, net, plugin
+    from movieclaw_sdk.events import PLUGIN_EVENTS
+    from movieclaw_sdk.ops import HOST_OPS
 except ImportError:  # Local unit-test environment without MovieClaw host
     plugin = None  # type: ignore[assignment]
 

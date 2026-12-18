@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- 修复 `native_entry.py` 导入路径错误（改用 `movieclaw_api.plugins.keys` / `movieclaw_scheduler` / `movieclaw_sdk.events` / `movieclaw_sdk.ops`），解决宿主报错找不到插件入口的问题。
+- 修复 `sites/sub_115.yaml` 中 `custom_class` 缺少插件 ID 前缀的问题（改为 `sub-115:sub_115`），确保原生虚拟站点能正常出现在站点列表。
+
 ## 0.2.0
 
 - 切换为 `runtime = "inline"`，零改动 MovieClaw 源码实现全端原生入口（Web / iOS / Android / HarmonyOS / TV）。

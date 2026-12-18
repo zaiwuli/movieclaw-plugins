@@ -2,7 +2,7 @@ site_id: sub_115
 display_name: sub-115
 base_url: http://127.0.0.1
 framework: api
-custom_class: sub_115
+custom_class: sub-115:sub_115
 auth:
   supported: [apikey]
 min_request_interval: 0.2
