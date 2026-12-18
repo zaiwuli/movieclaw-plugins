@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T08:05:51Z",
+  "generated_at": "2026-12-18T08:47:32Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1614,10 +1614,70 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 3,
-      "latest": "0.1.15",
-      "latest_stable": "0.1.15",
+      "downloads": 5,
+      "latest": "0.1.16",
+      "latest_stable": "0.1.16",
       "versions": [
+        {
+          "version": "0.1.16",
+          "prerelease": false,
+          "released_at": "2026-12-18T08:47:30Z",
+          "yanked": null,
+          "notes": "### 演员头像与远程表全面提速\n- **本地合并索引 + 按需懒缓存（方案 B）**：将本地缓存的 Gfriends `Filetree.json` 与女优别名归一表在内存中毫秒级合并为 `actor_key → Gfriends URL` 最终表；海报墙全程仅请求插件本地 `/actors/{actor_key}/avatar` 接口（不直连外链），浏览到未落盘演员时按需拉取裁切并缓存到本地，并发去重且兼容旧别名（如日文名）本地缓存免重下。\n- **MetaTube 头像兜底改为可选开关（默认关闭）**：新增 `metatube_avatar_fallback` 设置项（默认关闭），避免 Gfriends 未命中时串行探测 MetaTube 拖慢补拉；开启时探测上限也从 4 次收紧为 2 次。\n- **三张远程表统一非阻塞冷加载**：`gfriends.py` 补齐 `allow_network=False` 非阻塞本地缓存加载与 `asyncio.to_thread` JSON/索引构建，并与别名表、标签表一起在后台异步刷新热更新快照。\n- **全局代理连接池复用**：新增按代理地址复用的长驻 `httpx.AsyncClient` 连接池，封面图、背景图、头像、MetaTube 与三张远程表在配置代理时均可复用 Keep-Alive。\n- **刮削与批量补拉提速**：刮削新片阶段改为毫秒级查内存最终表回填 `actors[].thumb`（不再阻塞下载裁切头像）；批量补拉放宽下载并发、NFO 重写改为并发执行，并移除结束时多余的 `invalidate_wall_cache()`。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/mc-metatube-library-v0.1.16",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/mc-metatube-library-v0.1.16/plugins/mc-metatube-library",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/mc-metatube-library-v0.1.16/plugins/mc-metatube-library/README.md",
+            "sha256": "ee506ecc7da7c6e38c52bc83ba9831fbedeb318be3c7de6decdb5198f0acedc1",
+            "size": 3834
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-jobs": "^1.0",
+            "job-handlers": "^1.2",
+            "scheduled-tasks": "^1.1",
+            "library.files.added": "^2.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "library.get",
+              "library.items.list",
+              "library.items.get",
+              "library.items.refresh-metadata",
+              "library.metadata.refresh-library",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "mc-metatube-library-0.1.16.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/mc-metatube-library-v0.1.16/mc-metatube-library-0.1.16.mcplugin",
+              "sha256": "638edd0ad9b920ef3c21614fbc5719cb52292e64cbbbd201d09c6011b4789db5",
+              "size": 149156
+            }
+          ]
+        },
         {
           "version": "0.1.15",
           "prerelease": false,
