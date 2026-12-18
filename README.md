@@ -26,9 +26,7 @@
 
 ## 插件列表
 
-| 插件 ID | 名称 | 当前版本 | 分类 | 说明 |
-| --- | --- | --- | --- | --- |
-| [`metatube-mc`](plugins/metatube-mc/) | MetaTube 刮削 | `0.2.0` | `library` | 为选定的其他媒体库批量匹配 MetaTube 资料，生成 NFO、海报与背景图并刷新。 |
+（待迁入 `plugins/<id>/` 后自动维护）
 
 ## 本地打包与发版
 
