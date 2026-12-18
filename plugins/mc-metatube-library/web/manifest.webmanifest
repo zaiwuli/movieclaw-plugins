@@ -1,0 +1,13 @@
+{
+  "name": "MetaTube 影音刮削墙",
+  "short_name": "影音刮削墙",
+  "start_url": ".",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "type": "image/svg+xml",
+      "purpose": "monochrome"
+    }
+  ]
+}

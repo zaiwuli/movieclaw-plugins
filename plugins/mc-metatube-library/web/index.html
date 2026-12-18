@@ -1,0 +1,2623 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MetaTube 影音刮削墙 - MovieClaw</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: transparent;
+    --surface: rgba(14, 18, 28, 0.78);
+    --surface-2: rgba(24, 30, 44, 0.86);
+    --surface-row: rgba(18, 23, 35, 0.72);
+    --surface-row-hover: rgba(30, 41, 62, 0.72);
+    --glass: rgba(14, 18, 28, 0.88);
+    --panel: rgba(15, 20, 32, 0.92);
+    --ring: rgba(255, 255, 255, 0.10);
+    --ring-hi: rgba(255, 255, 255, 0.22);
+    --text: var(--mc-text, #f3f5f8);
+    --text-muted: var(--mc-text-muted, rgba(243, 245, 248, 0.72));
+    --text-faint: var(--mc-text-faint, rgba(243, 245, 248, 0.48));
+    --accent: #3b82f6;
+    --accent-solid: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-soft: rgba(59, 130, 246, 0.20);
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-gutter: stable; }
+  html, body {
+    margin: 0;
+    background: transparent;
+    color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .page {
+    width: 100%;
+    padding: 18px 24px 64px;
+  }
+
+  /* Compact Single-Row Header & Accessible Scrollable Tablist */
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+  .page-head .summary {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    max-inline-size: 100%;
+  }
+
+  .tablist {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    overflow-x: auto;
+    scroll-snap-type: inline proximity;
+    scrollbar-width: none;
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 11px;
+    padding: 3px;
+    max-inline-size: 100%;
+  }
+  .tablist::-webkit-scrollbar { display: none; }
+  .tablist button {
+    position: relative;
+    flex: none;
+    scroll-snap-align: start;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s, color 0.14s;
+  }
+  .tablist button:hover { color: #fff; }
+  .tablist button[aria-selected="true"] {
+    background: rgba(37, 99, 235, 0.24);
+    color: #fff;
+  }
+  .tablist button[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 10px 0;
+    border-block-end: 3px solid var(--accent);
+    border-radius: 2px;
+  }
+
+  button.btn, a.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-decoration: none;
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--ring);
+    border-radius: 8px;
+    padding: 6px 13px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.14s, border-color 0.14s, color 0.14s;
+  }
+  button.btn:hover, a.btn:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--ring-hi); }
+  button.btn:disabled { opacity: 0.48; cursor: not-allowed; }
+  button.btn.primary, a.btn.primary {
+    background: var(--accent-solid);
+    border-color: var(--accent);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.32);
+  }
+  button.btn.primary:hover, a.btn.primary:hover {
+    background: var(--accent-hover);
+    border-color: #60a5fa;
+  }
+  button.btn.danger {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.34);
+    color: #fecaca;
+  }
+  button.btn.danger:hover {
+    background: rgba(239, 68, 68, 0.24);
+    border-color: rgba(239, 68, 68, 0.52);
+  }
+  button.btn.sm, a.btn.sm { padding: 4px 10px; font-size: 12px; border-radius: 7px; }
+  button.btn.ok-flash {
+    border-color: rgba(34, 197, 94, 0.65);
+    color: #86efac;
+  }
+  button.btn.err-flash {
+    border-color: rgba(239, 68, 68, 0.65);
+    color: #fca5a5;
+  }
+
+  .inline-err {
+    display: none;
+    margin-top: 8px;
+    padding: 7px 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.36);
+    color: #fecaca;
+  }
+  .inline-err.show { display: block; }
+
+  .glass-card {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  .glass-card h2, .glass-card h3 {
+    margin: 0 0 10px;
+    font-size: 15.5px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .view[hidden] { display: none; }
+
+  /* Sticky Wall Toolbar */
+  .toolbar {
+    position: sticky;
+    top: 8px;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    border-radius: 12px;
+    background: var(--glass);
+    border: 1px solid var(--ring);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+  }
+  input[type="text"], input[type="number"], input[type="password"], select, textarea {
+    background: rgba(10, 13, 20, 0.80);
+    border: 1px solid var(--ring);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 6px 10px;
+    font-size: 13px;
+    outline: none;
+    font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.24);
+  }
+  .search-input { flex: 1 1 220px; min-width: 180px; }
+  .toolbar select {
+    width: 152px;
+    max-width: 152px;
+    flex: 0 0 152px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .clear-filters-btn {
+    min-width: 108px;
+    width: 108px;
+    flex: 0 0 108px;
+    justify-content: center;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .clear-filters-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .actor-chips-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .actor-chips-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .actor-chips-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+  .actor-chips-row .chips {
+    margin-bottom: 0;
+    width: 100%;
+  }
+  .chip {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    color: var(--text-muted);
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.14s, color 0.14s;
+  }
+  .chip:hover { color: #fff; border-color: var(--ring-hi); }
+  .chip.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: #dbeafe;
+    font-weight: 600;
+  }
+  .actor-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 11px 3px 4px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    color: var(--text);
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s, box-shadow 0.14s, color 0.14s;
+  }
+  .actor-chip:hover {
+    color: #fff;
+    border-color: var(--ring-hi);
+    background: rgba(34, 41, 60, 0.9);
+  }
+  .actor-chip.active {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: var(--accent);
+    color: #eff6ff;
+    font-weight: 600;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.28);
+  }
+  .actor-chip.sm {
+    padding: 2px 9px 2px 3px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .actor-avatar-wrap {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.34), rgba(30, 41, 59, 0.9));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #dbeafe;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .actor-chip.sm .actor-avatar-wrap {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+  .actor-avatar-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    display: block;
+  }
+  .actor-chip-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .actor-chip.active .actor-chip-count { color: #bfdbfe; }
+  .actor-chip-name {
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .actor-chips-large {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 12px;
+    padding: 2px 0 4px;
+  }
+  .actor-chips-large .actor-chip {
+    flex: 0 0 124px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 10px 8px 9px;
+    border-radius: 14px;
+    text-align: center;
+  }
+  .actor-chips-large .actor-avatar-wrap {
+    width: 104px;
+    height: 104px;
+    font-size: 32px;
+    border-width: 2px;
+  }
+  .actor-chips-large .actor-chip.active .actor-avatar-wrap {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.34);
+  }
+  .actor-chips-large .actor-chip-name {
+    max-width: 110px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .avatar-sync-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .avatar-sync-progress {
+    font-size: 12px;
+    color: #bfdbfe;
+    white-space: nowrap;
+  }
+  .gfriends-mirror-box {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .gfriends-mirror-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .gfriends-mirror-head label {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  .preset-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .preset-btn {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    color: var(--text-muted);
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: border-color 0.14s, color 0.14s, background 0.14s;
+  }
+  .preset-btn:hover { color: #fff; border-color: var(--ring-hi); }
+  .preset-btn.active {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: var(--accent);
+    color: #dbeafe;
+    font-weight: 600;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .badge.ok { background: rgba(34, 197, 94, 0.15); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+  .badge.warn { background: rgba(245, 158, 11, 0.15); color: #fde68a; border-color: rgba(245, 158, 11, 0.35); }
+  .badge.err { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+  .badge.blue { background: rgba(59, 130, 246, 0.18); color: #bfdbfe; border-color: rgba(59, 130, 246, 0.42); }
+  .badge.muted { background: rgba(255, 255, 255, 0.07); color: var(--text-muted); border-color: var(--ring); }
+
+  /* Responsive Data Table (Container Query Driven) */
+  .section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .section-head h2 { margin: 0; font-size: 16px; color: #fff; }
+  .section-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+
+  .table-wrapper {
+    overflow-x: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+    border: 1px solid var(--ring);
+    border-radius: 12px;
+    background: rgba(12, 16, 26, 0.72);
+  }
+  .table-wrapper:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  table.data-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+    font-size: 13px;
+  }
+  table.data-table caption {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  table.data-table thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: rgba(18, 24, 38, 0.96);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--ring);
+    white-space: nowrap;
+  }
+  table.data-table tbody tr.main-row > th,
+  table.data-table tbody tr.main-row > td {
+    padding: 12px 14px;
+    vertical-align: middle;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  table.data-table tbody tr.main-row:hover {
+    background: var(--surface-row-hover);
+  }
+  table.data-table tbody th.lib-name-cell {
+    font-weight: 600;
+    min-inline-size: 180px;
+  }
+  .lib-title-link {
+    color: #fff;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .lib-title-link:hover { color: #93c5fd; text-decoration: underline; }
+  .cell-sub {
+    margin-top: 3px;
+    font-size: 11.5px;
+    color: var(--text-faint);
+    max-inline-size: 320px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+  }
+  .stat-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    white-space: nowrap;
+  }
+  .row-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* Native Disclosure Drawer Inside Table Row (Modern Web Guidance Accordion) */
+  table.data-table tbody tr.drawer-row > td {
+    padding: 0;
+    border-bottom: 1px solid var(--ring);
+    background: rgba(11, 15, 24, 0.76);
+  }
+  details.lib-disclosure {
+    width: 100%;
+  }
+  details.lib-disclosure > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5ch;
+    padding: 8px 14px;
+    font-size: 12px;
+    color: var(--text-muted);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.14s, color 0.14s;
+  }
+  details.lib-disclosure > summary::-webkit-details-marker { display: none; }
+  details.lib-disclosure > summary:hover {
+    background: rgba(255, 255, 255, 0.04);
+    color: #fff;
+  }
+  details.lib-disclosure > summary::before {
+    content: "";
+    inline-size: 0.75em;
+    block-size: 0.75em;
+    flex-shrink: 0;
+    border-right: 1.8px solid currentColor;
+    border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg);
+    margin-inline-end: 4px;
+  }
+  details.lib-disclosure[open] > summary::before {
+    transform: rotate(45deg);
+  }
+  details.lib-disclosure[open] > summary {
+    color: #bfdbfe;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    details.lib-disclosure > summary::before {
+      transition: transform 0.18s ease;
+    }
+    details.lib-disclosure::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+      transition: block-size 0.22s ease, content-visibility 0.22s ease allow-discrete;
+    }
+    details.lib-disclosure:not([open])::details-content {
+      block-size: 0;
+    }
+  }
+  .disclosure-body {
+    padding: 12px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .switch-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    align-items: center;
+  }
+  .maint-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  /* Responsive Stacked Table on Narrow Containers */
+  @container (width < 720px) {
+    table.responsive-stack,
+    table.responsive-stack thead,
+    table.responsive-stack tbody,
+    table.responsive-stack tr,
+    table.responsive-stack th,
+    table.responsive-stack td {
+      display: block;
+      width: 100%;
+    }
+    table.responsive-stack thead { display: none; }
+    table.responsive-stack tr.main-row {
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    table.responsive-stack tr.main-row > th,
+    table.responsive-stack tr.main-row > td {
+      padding: 5px 12px;
+      border-bottom: none;
+    }
+    table.responsive-stack tr.main-row > td::before {
+      content: attr(data-label) "：";
+      display: inline-block;
+      min-inline-size: 72px;
+      color: var(--text-faint);
+      font-size: 11.5px;
+      margin-inline-end: 6px;
+    }
+    table.responsive-stack .row-actions {
+      justify-content: flex-start;
+      margin-top: 4px;
+    }
+  }
+
+  /* High-FPS Poster Grid */
+  .wall-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(162px, 1fr));
+    gap: 20px 16px;
+  }
+  .poster-card {
+    cursor: pointer;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 162px auto 290px;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+  }
+  @supports not (content-visibility: auto) {
+    .poster-card { contain: layout style paint; }
+  }
+  .poster-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+  }
+  .poster-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.45);
+  }
+  .poster-media {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    background: #0d1322;
+    overflow: hidden;
+  }
+  .poster-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: filter 0.18s ease;
+  }
+  .wall-blurred .poster-media img,
+  .wall-blurred .detail-poster img {
+    filter: blur(18px) brightness(0.75);
+    transform: translateZ(0) scale(1.08);
+  }
+  .wall-blurred .poster-card:hover .poster-media img,
+  .wall-blurred .detail-poster:hover img {
+    filter: blur(6px) brightness(0.88);
+  }
+  .poster-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text-muted);
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.22), rgba(15, 23, 42, 0.82));
+  }
+  .poster-tags {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .poster-code {
+    position: absolute;
+    bottom: 7px;
+    left: 7px;
+    right: 7px;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: rgba(10, 13, 20, 0.84);
+    font-size: 11px;
+    font-weight: 700;
+    color: #93c5fd;
+  }
+  .poster-body { padding: 9px 10px 11px; }
+  .poster-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    min-height: 36px;
+  }
+  .poster-meta {
+    margin-top: 5px;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wall-sentinel {
+    margin-top: 18px;
+    padding: 12px 10px;
+    min-height: 24px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    user-select: none;
+  }
+  .wall-sentinel.has-more { cursor: pointer; }
+  .wall-sentinel.has-more:hover { color: var(--accent-soft); }
+
+  /* Inline Detail Glass Drawer */
+  .detail-panel {
+    display: none;
+    margin-bottom: 18px;
+    background: var(--panel);
+    border: 1px solid rgba(59, 130, 246, 0.45);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+    outline: none;
+  }
+  .detail-panel.open { display: block; }
+  .detail-layout {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 720px) {
+    .detail-layout { grid-template-columns: 1fr; }
+  }
+  .detail-poster {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    border-radius: 11px;
+    overflow: hidden;
+    border: 1px solid var(--ring);
+    background: #0d1322;
+  }
+  .detail-poster img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter 0.18s ease; }
+  .detail-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .detail-head h2 { margin: 0; font-size: 19px; color: #fff; }
+  .detail-plot { margin: 10px 0; font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+  .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+
+  /* Forms & Misc */
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .field label { font-size: 12px; color: var(--text-muted); font-weight: 500; line-height: 1.35; }
+  .switch-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .switch-row input { width: 15px; height: 15px; accent-color: var(--accent); }
+  .guidance-box {
+    padding: 9px 12px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    background: rgba(59, 130, 246, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.30);
+    color: #dbeafe;
+  }
+  .guidance-box.warn {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.34);
+    color: #fde68a;
+  }
+  .pending-row {
+    background: rgba(18, 23, 35, 0.80);
+    border: 1px solid var(--ring);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+  .pending-row-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .cand-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+  .log-list {
+    max-height: 460px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-muted);
+  }
+  .log-item {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .log-ts { color: var(--text-faint); white-space: nowrap; flex-shrink: 0; }
+  .empty-state {
+    text-align: center;
+    padding: 28px 18px;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<div class="page" id="appRoot">
+  <header class="page-head">
+    <div>
+      <h1>MetaTube 影音刮削墙</h1>
+      <p class="summary" id="headSummary">正在连接 MovieClaw MetaTube 插件服务…</p>
+    </div>
+    <div class="head-actions">
+      <div class="tablist" role="tablist" aria-label="功能导航">
+        <button type="button" role="tab" id="tab-wall" aria-selected="true" data-view="wall" onclick="switchView('wall')">私密海报墙</button>
+        <button type="button" role="tab" id="tab-overview" aria-selected="false" data-view="overview" onclick="switchView('overview')">媒体库与刮削</button>
+        <button type="button" role="tab" id="tab-pending" aria-selected="false" data-view="pending" onclick="switchView('pending')">待处理队列 <span id="pendingCountBadge" class="tnum"></span></button>
+        <button type="button" role="tab" id="tab-logs" aria-selected="false" data-view="logs" onclick="switchView('logs')">日志与记录</button>
+        <button type="button" role="tab" id="tab-settings" aria-selected="false" data-view="settings" onclick="switchView('settings')">设置与别名</button>
+      </div>
+      <button type="button" class="btn sm" id="blurToggleBtn" onclick="toggleMask()">封面模糊：开</button>
+      <button type="button" class="btn primary sm" id="refreshTopBtn" onclick="refreshAll(this)">刷新</button>
+    </div>
+  </header>
+
+  <!-- VIEW 1: 私密海报墙 -->
+  <section id="view-wall" class="view" role="tabpanel" aria-labelledby="tab-wall">
+    <div class="toolbar">
+      <input type="text" id="wallSearch" class="search-input" placeholder="搜索番号 / 标题 / 演员 / 厂牌 / 系列…" oninput="onWallSearchInput()">
+      <select id="wallLibFilter" onchange="onWallLibChange()">
+        <option value="">全部已绑定 video 库</option>
+      </select>
+      <select id="wallActorFilter" onchange="onWallActorSelectChange()">
+        <option value="">全部演员</option>
+      </select>
+      <select id="wallMakerFilter" onchange="loadWallFromServer()">
+        <option value="">全部厂牌</option>
+      </select>
+      <select id="wallSeriesFilter" onchange="loadWallFromServer()">
+        <option value="">全部系列</option>
+      </select>
+      <label class="switch-row"><input type="checkbox" id="wallOnlyCsub" onchange="loadWallFromServer()"> 仅中字</label>
+      <label class="switch-row"><input type="checkbox" id="wallOnlyUncensored" onchange="loadWallFromServer()"> 仅无码/破解</label>
+      <button type="button" class="btn sm clear-filters-btn" id="wallClearFiltersBtn" onclick="clearWallFilters()" disabled>清除筛选</button>
+    </div>
+    <div id="wallErr" class="inline-err" role="alert"></div>
+    <div id="actorChipsBar" class="actor-chips-row" style="display:none;">
+      <div class="actor-chips-head">
+        <span id="actorChipsTitle" class="actor-chips-title">演员筛选</span>
+        <div class="avatar-sync-wrap">
+          <span id="avatarSyncProgress" class="avatar-sync-progress tnum"></span>
+          <button type="button" class="btn sm" id="actorSizeToggleBtn" onclick="toggleActorAvatarSize()" title="切换演员头像筛选栏显示尺寸">头像：紧凑</button>
+        </div>
+      </div>
+      <div id="actorChips" class="chips"></div>
+    </div>
+    <div id="detailPanel" class="detail-panel" tabindex="-1" aria-live="polite"></div>
+    <div id="wallGrid" class="wall-grid"></div>
+    <div id="wallSentinel" class="wall-sentinel" onclick="onSentinelClick()" aria-live="polite"></div>
+  </section>
+
+  <!-- VIEW 2: 媒体库与刮削（现代化列表/表格 + 原生 details） -->
+  <section id="view-overview" class="view" role="tabpanel" aria-labelledby="tab-overview" hidden>
+    <div class="glass-card">
+      <div class="section-head">
+        <div>
+          <h2 id="boundLibsHeading">已绑定的 MovieClaw video 媒体库</h2>
+          <div class="section-sub">支持任意多个 video 库；开启自动刮削后，新片入库将自动刮削并同步海报到 MovieClaw 原生海报墙。</div>
+        </div>
+        <button type="button" class="btn primary" id="syncAllLibsBtn" onclick="syncAllBoundLibraries(this)">同步全部已绑定库</button>
+      </div>
+      <div id="overviewErr" class="inline-err" role="alert"></div>
+      <div id="boundLibrariesBox"></div>
+    </div>
+
+    <div id="gapCheckPanel" class="glass-card" style="display:none;"></div>
+
+    <div class="glass-card" id="unboundSection">
+      <div class="section-head">
+        <div>
+          <h2 id="unboundLibsHeading">可绑定的其他 MovieClaw video 媒体库</h2>
+          <div class="section-sub">点击右侧「绑定」即可交由插件自动刮削与同步海报（不会改动视频文件本身）。</div>
+        </div>
+      </div>
+      <div id="unboundLibrariesBox"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: 待处理队列 -->
+  <section id="view-pending" class="view" role="tabpanel" aria-labelledby="tab-pending" hidden>
+    <div class="glass-card">
+      <div class="section-head">
+        <h2>待处理队列（无番号 / 多候选歧义 / 刮削失败）</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select id="pendingStatusFilter" onchange="renderPending()">
+            <option value="all">全部待处理</option>
+            <option value="needs_manual">无番号待补填</option>
+            <option value="ambiguous">多候选歧义</option>
+            <option value="failed">刮削失败</option>
+          </select>
+          <button type="button" class="btn primary sm" onclick="retryAllFailed(this)">批量重试失败项</button>
+        </div>
+      </div>
+      <div id="pendingErr" class="inline-err" role="alert"></div>
+      <div id="pendingListBox"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 4: 日志与记录（独立导航页） -->
+  <section id="view-logs" class="view" role="tabpanel" aria-labelledby="tab-logs" hidden>
+    <div class="glass-card">
+      <div class="section-head">
+        <h2 id="jobsTableHeading">近期刮削记录</h2>
+        <button type="button" class="btn sm" onclick="refreshLogsOnly(this)">刷新记录</button>
+      </div>
+      <div id="logsErr" class="inline-err" role="alert"></div>
+      <div id="jobsTableBox"></div>
+    </div>
+
+    <div class="glass-card">
+      <div class="section-head">
+        <h2>运行日志</h2>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;" id="logLevelFilters">
+          <button type="button" class="chip active" data-level="all" onclick="setLogFilter('all')">全部</button>
+          <button type="button" class="chip" data-level="info" onclick="setLogFilter('info')">信息</button>
+          <button type="button" class="chip" data-level="warn" onclick="setLogFilter('warn')">警告</button>
+          <button type="button" class="chip" data-level="error" onclick="setLogFilter('error')">错误</button>
+        </div>
+      </div>
+      <div id="logsListBox" class="log-list"></div>
+    </div>
+  </section>
+
+  <!-- VIEW 5: 设置与别名 -->
+  <section id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <div class="glass-card">
+      <h2>MetaTube 连接与并发刮削配置</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="cfgUrl">MetaTube Server 地址</label>
+          <input type="text" id="cfgUrl" placeholder="http://127.0.0.1:8080">
+        </div>
+        <div class="field">
+          <label for="cfgToken">Bearer Token</label>
+          <input type="password" id="cfgToken" placeholder="留空无鉴权；已加密，保留 *** 不修改">
+        </div>
+        <div class="field">
+          <label for="cfgConcurrency">并发刮削数（1 ~ 8）</label>
+          <input type="number" id="cfgConcurrency" min="1" max="8" value="3">
+        </div>
+        <div class="field">
+          <label for="cfgTimeout">单次请求超时（秒）</label>
+          <input type="number" id="cfgTimeout" min="3" max="120" value="15">
+        </div>
+        <div class="field">
+          <label for="cfgRetries">失败重试次数（0 ~ 5）</label>
+          <input type="number" id="cfgRetries" min="0" max="5" value="2">
+        </div>
+        <div class="field">
+          <label for="cfgJitter">随机抖动延迟（毫秒）</label>
+          <input type="number" id="cfgJitter" min="0" max="3000" value="120">
+        </div>
+        <div class="field">
+          <label for="cfgProxy">HTTP / SOCKS 代理</label>
+          <input type="text" id="cfgProxy" placeholder="如 http://192.168.1.2:7890">
+        </div>
+        <div class="field">
+          <label for="cfgCropMode">默认 2:3 海报裁切区</label>
+          <select id="cfgCropMode">
+            <option value="right">右侧主体（推荐）</option>
+            <option value="center">居中裁切</option>
+            <option value="left">左侧裁切</option>
+            <option value="none">不裁切原图</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cfgBadge">MetaTube 水印参数</label>
+          <input type="text" id="cfgBadge" placeholder="留空不加，如 zimu">
+        </div>
+      </div>
+
+      <div class="gfriends-mirror-box">
+        <div class="gfriends-mirror-head">
+          <label for="cfgGfriendsUrl">Gfriends 头像镜像地址（可一键切换预设，或直接手动输入自定义镜像）</label>
+          <div class="preset-row">
+            <button type="button" class="preset-btn" data-gfriends-preset="https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/" onclick="selectGfriendsPreset(this.dataset.gfriendsPreset)">jsDelivr（国内直连）</button>
+            <button type="button" class="preset-btn" data-gfriends-preset="https://raw.githubusercontent.com/gfriends/gfriends/master/" onclick="selectGfriendsPreset(this.dataset.gfriendsPreset)">GitHub Raw</button>
+            <span id="gfriendsCustomBadge" class="badge muted" style="display:none;">自定义镜像</span>
+          </div>
+        </div>
+        <input type="text" id="cfgGfriendsUrl" oninput="syncGfriendsPresetUi()" placeholder="https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:4px;">
+          <button type="button" class="btn sm" id="syncAvatarsBtn" onclick="syncActorAvatars(this)" title="从 Gfriends 头像库与 MetaTube 后台异步补拉缺失演员头像">补拉演员头像</button>
+          <span id="avatarSyncHint" class="tnum" style="font-size:12px;color:var(--text-muted);">已刮作品可一键后台补齐演员头像并同步写入 NFO</span>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;">
+        <label class="switch-row"><input type="checkbox" id="cfgUseMtImage"> 优先使用 MetaTube 图片代理接口</label>
+        <label class="switch-row"><input type="checkbox" id="cfgFallback"> MetaTube 搜索启用 fallback</label>
+        <label class="switch-row"><input type="checkbox" id="cfgDefaultBlur"> 默认开启封面模糊</label>
+        <label class="switch-row"><input type="checkbox" id="cfgGfriendsEnabled"> 启用 Gfriends 演员头像主源</label>
+      </div>
+
+      <div class="field" style="margin-top:12px;">
+        <label for="cfgWhitelist">图片直连域名白名单（每行一个域名，防 SSRF）</label>
+        <textarea id="cfgWhitelist" rows="4"></textarea>
+      </div>
+
+      <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn primary" onclick="saveSettings(this)">保存全局设置</button>
+        <button type="button" class="btn" onclick="testMetaTube(this, true)">测试 MetaTube 连通性</button>
+        <span id="mtStatusDesc" style="font-size:12.5px;color:var(--text-muted);">保存或修改地址后可点击测试连通性</span>
+      </div>
+      <div id="settingsErr" class="inline-err" role="alert"></div>
+    </div>
+
+    <div class="glass-card">
+      <h2>女优别名归一表（用于海报墙聚合，每行一条：别名=标准名）</h2>
+      <textarea id="cfgAliases" rows="6" style="width:100%;" placeholder="鬼頭桃菜=三上悠亚"></textarea>
+      <div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
+        <button type="button" class="btn primary" id="saveAliasesBtn" onclick="saveAliases(this)">保存别名表</button>
+      </div>
+      <div id="aliasesErr" class="inline-err" role="alert"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const API_BASE = '/api/v1/plugins/mc-metatube-library';
+const WALL_PAGE_SIZE = 48;
+const WALL_ROOT_MARGIN_PX = 420;
+
+let appState = {
+  settings: {},
+  libraries: [],
+  works: [],
+  facets: { actors: [], makers: [], series: [] },
+  pending: [],
+  actor_aliases: {},
+  logs: [],
+  jobs: []
+};
+let activeView = 'wall';
+let dirtyViews = { wall: true, overview: true, pending: true, logs: true, settings: true };
+let maskEnabled = true;
+let selectedWorkId = null;
+let wallShownCount = 0;
+let wallTotal = 0;
+let wallRequest = null;
+let detailRequest = null;
+let stateRequest = null;
+let tabRequest = null;
+let wallReady = false;
+let loadedQuery = '';
+let stateReady = false;
+let wallObserver = null;
+let wallAutoFillRaf = 0;
+let avatarSyncPollTimer = null;
+let avatarSyncLastRefreshFetched = 0;
+let actorAvatarLarge = false;
+try { actorAvatarLarge = localStorage.getItem('mc_mt_actor_avatar_large') === '1'; } catch (_) {}
+let logLevelFilter = 'all';
+let searchTimer = null;
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function recordLocalLog(level, message, libraryId) {
+  if (!Array.isArray(appState.logs)) appState.logs = [];
+  appState.logs.unshift({
+    ts: Math.floor(Date.now() / 1000),
+    level: level || 'info',
+    library_id: libraryId || null,
+    message: String(message || '')
+  });
+  if (appState.logs.length > 80) appState.logs.length = 80;
+  dirtyViews.logs = true;
+  if (activeView === 'logs') renderLogsView();
+}
+
+function showInlineError(elId, msg) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (!msg) {
+    el.textContent = '';
+    el.classList.remove('show');
+    return;
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+}
+
+function flashButton(btn, text, isErr) {
+  if (!btn) return;
+  const orig = btn.dataset.origLabel || btn.textContent;
+  btn.dataset.origLabel = orig;
+  btn.textContent = text;
+  btn.classList.remove('ok-flash', 'err-flash');
+  btn.classList.add(isErr ? 'err-flash' : 'ok-flash');
+  if (btn._flashTimer) clearTimeout(btn._flashTimer);
+  btn._flashTimer = setTimeout(() => {
+    btn.textContent = orig;
+    btn.classList.remove('ok-flash', 'err-flash');
+  }, 1500);
+}
+
+async function apiFetch(path, options) {
+  const opts = Object.assign({ headers: {} }, options || {});
+  if (opts.body && typeof opts.body !== 'string') {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(opts.body);
+  }
+  const resp = await fetch(API_BASE + path, opts);
+  let data = null;
+  const text = await resp.text();
+  try { data = text ? JSON.parse(text) : null; } catch (_) { data = { detail: text }; }
+  if (!resp.ok) {
+    const errMsg = (data && (data.detail || data.message)) || ('HTTP ' + resp.status);
+    throw new Error(errMsg);
+  }
+  return data && data.data !== undefined ? data.data : data;
+}
+
+async function renderActiveViewOnly() {
+  const name = activeView;
+  if (!stateReady || !dirtyViews[name]) return;
+  if (name === 'wall') {
+    populateFilters(false);
+    if (wallReady && !wallQuery().toString()) {
+      replaceWall(appState.works, appState.works_total);
+      dirtyViews.wall = false;
+    } else {
+      await loadWallFromServer();
+    }
+    return;
+  }
+  if (name === 'overview') {
+    renderOverview();
+    dirtyViews.overview = false;
+    return;
+  }
+  if (name === 'logs') return refreshLogsOnly();
+  if (tabRequest) tabRequest.abort();
+  const request = tabRequest = new AbortController();
+  const errId = name === 'pending' ? 'pendingErr' : 'aliasesErr';
+  showInlineError(errId, '');
+  const aliases = document.getElementById('cfgAliases');
+  if (name === 'settings') {
+    renderSettings();
+    aliases.disabled = true;
+    document.getElementById('saveAliasesBtn').disabled = true;
+  }
+  try {
+    const result = await apiFetch(name === 'pending' ? '/pending' : '/aliases', {signal: request.signal});
+    if (request.signal.aborted || name !== activeView) return;
+    if (name === 'pending') {
+      appState.pending = result;
+      appState.pending_count = result.length;
+      renderSummary();
+      renderPending();
+    } else {
+      appState.actor_aliases = result;
+      renderAliases();
+      aliases.disabled = false;
+      document.getElementById('saveAliasesBtn').disabled = false;
+    }
+    dirtyViews[name] = false;
+  } catch (err) {
+    if (!request.signal.aborted) showInlineError(errId, '加载失败，请刷新重试。' + err.message);
+  }
+}
+
+function switchView(name) {
+  if (tabRequest) tabRequest.abort();
+  activeView = name;
+  if (name === 'pending' || name === 'logs') dirtyViews[name] = true;
+  if (name !== 'wall') {
+    disconnectWallObserver();
+  }
+  document.querySelectorAll('.tablist button').forEach((btn) => {
+    const selected = btn.dataset.view === name;
+    btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+    if (selected && typeof btn.scrollIntoView === 'function') {
+      btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+  document.querySelectorAll('.view').forEach((sec) => {
+    sec.hidden = sec.id !== 'view-' + name;
+  });
+  renderActiveViewOnly();
+  if (name === 'wall' && !dirtyViews.wall) {
+    ensureWallObserver();
+  }
+}
+
+function applyMaskClass() {
+  const root = document.getElementById('appRoot');
+  root.classList.toggle('wall-blurred', maskEnabled);
+  document.getElementById('blurToggleBtn').textContent = '封面模糊：' + (maskEnabled ? '开' : '关');
+}
+
+function toggleMask() {
+  window.__maskUserTouched = true;
+  maskEnabled = !maskEnabled;
+  applyMaskClass();
+}
+
+function formatTs(ts) {
+  if (!ts) return '-';
+  try { return new Date(ts * 1000).toLocaleString(); } catch (_) { return String(ts); }
+}
+
+async function refreshAll(btn) {
+  showInlineError('wallErr', '');
+  showInlineError('overviewErr', '');
+  try {
+    if (stateRequest) stateRequest.abort();
+    const request = stateRequest = new AbortController();
+    const data = await apiFetch(btn ? '/state?refresh=true' : '/state', {signal: request.signal});
+    if (request.signal.aborted) return;
+    if (tabRequest) tabRequest.abort();
+    cancelWallRequest();
+    appState = {...appState, ...data};
+    stateReady = true;
+    wallReady = true;
+    if (typeof appState.settings.default_blur_cover === 'boolean' && !window.__maskUserTouched) {
+      maskEnabled = appState.settings.default_blur_cover;
+    }
+    applyMaskClass();
+    renderSummary();
+    dirtyViews = { wall: true, overview: true, pending: true, logs: true, settings: true };
+    renderActiveViewOnly();
+    if (appState.avatar_sync && appState.avatar_sync.running) {
+      startAvatarSyncPolling(appState.avatar_sync);
+    }
+    if (btn) flashButton(btn, '已刷新 ✓');
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    recordLocalLog('error', '加载插件数据失败：' + err.message);
+    showInlineError(activeView === 'overview' ? 'overviewErr' : 'wallErr', '加载失败：' + err.message);
+    if (btn) flashButton(btn, '失败', true);
+  }
+}
+
+async function refreshLibrariesOnly(markWallDirty) {
+  try {
+    appState.libraries = await apiFetch('/libraries');
+    renderSummary();
+    dirtyViews.overview = true;
+    if (markWallDirty) {
+      wallReady = false;
+      dirtyViews.wall = true;
+      dirtyViews.pending = true;
+    }
+    renderActiveViewOnly();
+  } catch (err) {
+    recordLocalLog('error', '刷新媒体库列表失败：' + err.message);
+    showInlineError('overviewErr', '刷新媒体库列表失败：' + err.message);
+  }
+}
+
+async function refreshLogsOnly(btn) {
+  if (tabRequest) tabRequest.abort();
+  const request = tabRequest = new AbortController();
+  const opts = {signal: request.signal};
+  showInlineError('logsErr', '');
+  try {
+    const [res, jobs] = await Promise.all([apiFetch('/logs?include_jobs=false', opts), apiFetch('/jobs', opts)]);
+    if (request.signal.aborted || activeView !== 'logs') return;
+    appState.logs = res.logs || [];
+    appState.jobs = jobs || [];
+    dirtyViews.logs = false;
+    renderLogsView();
+    if (btn) flashButton(btn, '已刷新 ✓');
+  } catch (err) {
+    if (request.signal.aborted) return;
+    showInlineError('logsErr', '刷新日志失败：' + err.message);
+    if (btn) flashButton(btn, '失败', true);
+  }
+}
+
+function wallQuery() {
+  const params = new URLSearchParams();
+  for (const [key, id] of Object.entries({mc_library_id: 'wallLibFilter', q: 'wallSearch',
+      actor: 'wallActorFilter', maker: 'wallMakerFilter', series: 'wallSeriesFilter'})) {
+    const value = document.getElementById(id).value.trim();
+    if (value) params.set(key, value);
+  }
+  if (document.getElementById('wallOnlyCsub').checked) params.set('only_csub', 'true');
+  if (document.getElementById('wallOnlyUncensored').checked) params.set('only_uncensored', 'true');
+  return params;
+}
+
+function cancelWallRequest() {
+  clearTimeout(searchTimer);
+  if (wallRequest) wallRequest.abort();
+  wallRequest = null;
+  disconnectWallObserver();
+}
+
+async function loadWallFromServer(append = false) {
+  const params = wallQuery();
+  if (append) {
+    if (wallRequest || activeView !== 'wall' || wallShownCount >= wallTotal || loadedQuery !== params.toString()) return;
+  } else {
+    cancelWallRequest();
+    closeDetail();
+    updateClearFiltersButton();
+  }
+  const request = wallRequest = new AbortController();
+  params.set('offset', append ? wallShownCount : 0);
+  params.set('limit', WALL_PAGE_SIZE);
+  params.set('include_facets', String(!append));
+  showInlineError('wallErr', '');
+  try {
+    const res = await apiFetch('/works?' + params, {signal: request.signal});
+    if (request.signal.aborted) return;
+    if (append) {
+      const grid = document.getElementById('wallGrid');
+      const seen = new Set(appState.works.map(w => w.work_id));
+      const batch = res.works.filter(w => !seen.has(w.work_id));
+      grid.insertAdjacentHTML('beforeend', batch.map(renderCardHtml).join(''));
+      appState.works.push(...batch);
+      wallShownCount = res.offset + res.works.length;
+      wallTotal = res.total;
+      updateWallSentinel();
+      if (res.has_more && res.works.length) scheduleWallViewportFill();
+    } else {
+      appState.facets = res.facets;
+      populateFilters(true);
+      if (!wallQuery().toString()) {
+        appState.works_total = res.total;
+        renderSummary();
+      }
+      replaceWall(res.works, res.total);
+      dirtyViews.wall = false;
+    }
+  } catch (err) {
+    if (request.signal.aborted) return;
+    disconnectWallObserver();
+    showInlineError('wallErr', '刷新海报墙失败，请重试。' + err.message);
+    if (append) document.getElementById('wallSentinel').textContent = '点击重试加载下一页';
+  } finally {
+    if (wallRequest === request) wallRequest = null;
+  }
+}
+
+async function refreshActorFacets() {
+  const query = wallQuery();
+  const key = query.toString();
+  query.set('limit', 1);
+  const result = await apiFetch('/works?' + query);
+  if (key !== wallQuery().toString()) return;
+  appState.facets = result.facets;
+  populateFilters(true);
+}
+
+function renderSummary() {
+  const boundLibs = (appState.libraries || []).filter((l) => l.bound);
+  const worksCount = appState.works_total || 0;
+  const pendingCount = appState.pending_count || 0;
+  document.getElementById('headSummary').textContent =
+    '已绑定 ' + boundLibs.length + ' 个 MovieClaw video 库 · 已收录 ' + worksCount + ' 部作品 · 待处理 ' + pendingCount + ' 条 · 并发 ' + (appState.settings.concurrency || 3);
+  document.getElementById('pendingCountBadge').textContent = pendingCount ? ('(' + pendingCount + ')') : '';
+}
+
+function renderAvatarInner(name, avatarUrl) {
+  const initial = esc(String(name || '?').trim().slice(0, 1) || '?');
+  if (avatarUrl) {
+    return '<span class="actor-avatar-wrap"><img loading="lazy" decoding="async" src="' + esc(avatarUrl) + '" alt="' + esc(name) + '" onerror="this.replaceWith(document.createTextNode(\'' + initial + '\'))"></span>';
+  }
+  return '<span class="actor-avatar-wrap">' + initial + '</span>';
+}
+
+function updateClearFiltersButton() {
+  const btn = document.getElementById('wallClearFiltersBtn');
+  if (!btn) return;
+  let activeCount = 0;
+  if ((document.getElementById('wallSearch').value || '').trim()) activeCount++;
+  if (document.getElementById('wallLibFilter').value) activeCount++;
+  if (document.getElementById('wallActorFilter').value) activeCount++;
+  if (document.getElementById('wallMakerFilter').value) activeCount++;
+  if (document.getElementById('wallSeriesFilter').value) activeCount++;
+  if (document.getElementById('wallOnlyCsub').checked) activeCount++;
+  if (document.getElementById('wallOnlyUncensored').checked) activeCount++;
+  btn.disabled = activeCount === 0;
+  btn.classList.toggle('primary', activeCount > 0);
+  btn.textContent = activeCount > 0 ? ('清除筛选 (' + activeCount + ')') : '清除筛选';
+}
+
+function populateFilters(keepLib) {
+  function options(id, label, entries, library = false) {
+    const sel = document.getElementById(id);
+    const previous = sel.value;
+    const fragment = document.createDocumentFragment();
+    fragment.append(new Option(label, ''));
+    for (const row of entries) {
+      fragment.append(new Option(library ? row.name : row.name + ' (' + row.count + ')',
+                                 library ? String(row.mc_library_id) : row.name));
+    }
+    sel.replaceChildren(fragment);
+    if (previous && !library && !entries.some(row => row.name === previous)) {
+      sel.add(new Option(previous, previous));
+    }
+    sel.value = previous;
+    if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+    return sel.value;
+  }
+  if (!keepLib) options('wallLibFilter', '全部已绑定 video 库', appState.libraries.filter(l => l.bound), true);
+  const allFacetActors = appState.facets.actors || [];
+  const prevActor = options('wallActorFilter', '全部演员', allFacetActors);
+  const selectedActorObj = prevActor && (allFacetActors.find(a => a.name === prevActor) ||
+    {name: prevActor, count: 0, avatar_url: null});
+  options('wallMakerFilter', '全部厂牌', appState.facets.makers || []);
+  options('wallSeriesFilter', '全部系列', appState.facets.series || []);
+
+  const chipsBar = document.getElementById('actorChipsBar');
+  const chipsTitle = document.getElementById('actorChipsTitle');
+  const chipsBox = document.getElementById('actorChips');
+  const displayActors = selectedActorObj ? [selectedActorObj] : allFacetActors.slice(0, 16);
+  if (displayActors.length) {
+    if (chipsBar) chipsBar.style.display = 'flex';
+    if (chipsTitle) {
+      chipsTitle.textContent = selectedActorObj ? '已筛选演员（点头像或空白处恢复全部）' : '演员筛选';
+    }
+    chipsBox.innerHTML = displayActors.map((a) => {
+      const isSelected = Boolean(selectedActorObj) && selectedActorObj.name === a.name;
+      const active = isSelected ? ' active' : '';
+      const tip = isSelected
+        ? (a.name + '（' + a.count + ' 部）· 点击取消筛选')
+        : (a.name + '（' + a.count + ' 部）');
+      return '<button type="button" class="actor-chip' + active + '" data-actor="' + esc(a.name) + '" onclick="pickActorChip(this.dataset.actor)" title="' + esc(tip) + '">' +
+        renderAvatarInner(a.name, a.avatar_url) +
+        '<span class="actor-chip-name">' + esc(a.name) + '</span>' +
+        '<span class="actor-chip-count">' + a.count + '</span>' +
+      '</button>';
+    }).join('');
+    applyActorSizeMode();
+  } else {
+    if (chipsBar) chipsBar.style.display = 'none';
+    chipsBox.innerHTML = '';
+  }
+  updateClearFiltersButton();
+}
+
+function applyActorSizeMode() {
+  const chipsBox = document.getElementById('actorChips');
+  const btn = document.getElementById('actorSizeToggleBtn');
+  if (chipsBox) chipsBox.classList.toggle('actor-chips-large', actorAvatarLarge);
+  if (btn) {
+    btn.textContent = actorAvatarLarge ? '头像：大图' : '头像：紧凑';
+    btn.classList.toggle('primary', actorAvatarLarge);
+  }
+}
+
+function toggleActorAvatarSize() {
+  actorAvatarLarge = !actorAvatarLarge;
+  try { localStorage.setItem('mc_mt_actor_avatar_large', actorAvatarLarge ? '1' : '0'); } catch (_) {}
+  applyActorSizeMode();
+}
+
+function onWallLibChange() {
+  updateClearFiltersButton();
+  loadWallFromServer();
+}
+
+function onWallActorSelectChange() {
+  populateFilters(true);
+  loadWallFromServer();
+}
+
+function pickActorChip(name) {
+  const sel = document.getElementById('wallActorFilter');
+  if (sel.value === name) {
+    sel.value = '';
+  } else {
+    const exists = Array.from(sel.options).some((o) => o.value === name);
+    if (!exists && name) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      sel.appendChild(opt);
+    }
+    sel.value = name;
+  }
+  populateFilters(true);
+  loadWallFromServer();
+}
+
+async function clearWallFilters() {
+  const libSel = document.getElementById('wallLibFilter');
+  document.getElementById('wallSearch').value = '';
+  libSel.value = '';
+  document.getElementById('wallActorFilter').value = '';
+  document.getElementById('wallMakerFilter').value = '';
+  document.getElementById('wallSeriesFilter').value = '';
+  document.getElementById('wallOnlyCsub').checked = false;
+  document.getElementById('wallOnlyUncensored').checked = false;
+  await loadWallFromServer();
+}
+
+function formatAvatarSyncStatus(st) {
+  if (!st || !st.running) return '';
+  if (st.phase === 'loading_index') return '拉取索引中…';
+  if (st.phase === 'fetching') {
+    return '补拉头像 ' + (st.current || 0) + '/' + (st.total || 0) + '（+' + (st.fetched || 0) + '）';
+  }
+  if (st.phase === 'updating_nfo') {
+    return st.nfo_total > 0
+      ? ('回写 NFO ' + (st.nfo_current || 0) + '/' + st.nfo_total)
+      : '回写作品头像…';
+  }
+  return '补拉中…';
+}
+
+function stopAvatarSyncPolling() {
+  if (avatarSyncPollTimer) {
+    clearInterval(avatarSyncPollTimer);
+    avatarSyncPollTimer = null;
+  }
+}
+
+function updateAvatarSyncUi(st) {
+  const btn = document.getElementById('syncAvatarsBtn');
+  const prog = document.getElementById('avatarSyncProgress');
+  const hint = document.getElementById('avatarSyncHint');
+  const text = formatAvatarSyncStatus(st);
+  if (st && st.running) {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = text;
+    }
+    if (prog) prog.textContent = text;
+    if (hint) hint.textContent = '后台运行中：' + text;
+  } else {
+    if (btn) {
+      btn.disabled = false;
+      if (btn.textContent !== '补拉演员头像' && !btn.classList.contains('ok-flash') && !btn.classList.contains('err-flash')) {
+        btn.textContent = '补拉演员头像';
+      }
+    }
+    if (prog) prog.textContent = '';
+  }
+}
+
+function startAvatarSyncPolling(initialStatus) {
+  stopAvatarSyncPolling();
+  avatarSyncLastRefreshFetched = (initialStatus && initialStatus.fetched) || 0;
+  updateAvatarSyncUi(initialStatus || { running: true, phase: 'loading_index' });
+
+  const pollOnce = async () => {
+    try {
+      const st = await apiFetch('/actors/sync-status');
+      appState.avatar_sync = st;
+      if (st.running) {
+        updateAvatarSyncUi(st);
+        if ((st.fetched || 0) - avatarSyncLastRefreshFetched >= 15) {
+          avatarSyncLastRefreshFetched = st.fetched || 0;
+          refreshActorFacets().catch(() => {});
+        }
+        return;
+      }
+
+      stopAvatarSyncPolling();
+      const btn = document.getElementById('syncAvatarsBtn');
+      const prog = document.getElementById('avatarSyncProgress');
+      const hint = document.getElementById('avatarSyncHint');
+      if (prog) prog.textContent = '';
+      if (btn) {
+        btn.disabled = false;
+        btn.dataset.origLabel = '补拉演员头像';
+      }
+      if (st.phase === 'error') {
+        const errMsg = st.error || '未知错误';
+        recordLocalLog('error', '补拉演员头像失败：' + errMsg);
+        showInlineError('settingsErr', '补拉演员头像失败：' + errMsg);
+        if (hint) hint.textContent = '上次补拉失败：' + errMsg;
+        if (btn) flashButton(btn, '失败', true);
+      } else {
+        const msg = (st.fetched || 0) > 0
+          ? ('已补齐 ' + st.fetched + ' 位 ✓')
+          : ('均已就绪 (' + (st.already_cached || 0) + ') ✓');
+        const detailMsg = '已完成：新补齐 ' + (st.fetched || 0) + ' 位，已有 ' + (st.already_cached || 0) + ' 位，更新 NFO ' + (st.nfo_rewritten || 0) + ' 条';
+        recordLocalLog('info', '补拉演员头像' + detailMsg);
+        if (hint) hint.textContent = detailMsg;
+        if (btn) flashButton(btn, msg);
+        await refreshActorFacets();
+      }
+    } catch (err) {
+      stopAvatarSyncPolling();
+      const btn = document.getElementById('syncAvatarsBtn');
+      const prog = document.getElementById('avatarSyncProgress');
+      if (prog) prog.textContent = '';
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '补拉演员头像';
+      }
+      showInlineError('settingsErr', '查询补拉进度失败：' + err.message);
+    }
+  };
+
+  avatarSyncPollTimer = setInterval(pollOnce, 1500);
+}
+
+async function syncActorAvatars(btn) {
+  showInlineError('settingsErr', '');
+  showInlineError('wallErr', '');
+  const hint = document.getElementById('avatarSyncHint');
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.origLabel = '补拉演员头像';
+    btn.textContent = '正在启动…';
+  }
+  if (hint) hint.textContent = '正在启动后台补拉任务…';
+  try {
+    const res = await apiFetch('/actors/sync-avatars?update_nfo=true&async_run=true', { method: 'POST' });
+    const st = (res && res.status) || { running: true, phase: 'loading_index' };
+    appState.avatar_sync = st;
+    if (st.running) {
+      startAvatarSyncPolling(st);
+    } else {
+      updateAvatarSyncUi(st);
+      if (btn) flashButton(btn, '均已就绪 ✓');
+    }
+  } catch (err) {
+    recordLocalLog('error', '启动补拉演员头像失败：' + err.message);
+    showInlineError('settingsErr', '启动补拉演员头像失败：' + err.message);
+    if (hint) hint.textContent = '启动失败：' + err.message;
+    if (btn) {
+      btn.disabled = false;
+      flashButton(btn, '失败', true);
+    }
+  }
+}
+
+function onWallSearchInput() {
+  updateClearFiltersButton();
+  cancelWallRequest();
+  searchTimer = setTimeout(() => { loadWallFromServer(); }, 150);
+}
+
+function renderCardHtml(w) {
+  const imgUrl = w.has_poster ? (API_BASE + '/images/' + encodeURIComponent(w.work_id) + '/poster?v=' + (w.image_version || 1)) : '';
+  const actorsStr = (w.actors || []).slice(0, 3).join(' / ') || (w.maker || '未知演员');
+  const tagsHtml = [
+    w.has_csub ? '<span class="badge blue">中字</span>' : '',
+    w.is_uncensored ? '<span class="badge warn">无码</span>' : '',
+    w.part_count > 1 ? '<span class="badge muted">' + w.part_count + ' 碟</span>' : ''
+  ].join('');
+  const selCls = selectedWorkId === w.work_id ? ' selected' : '';
+  return '<article class="poster-card' + selCls + '" data-wid="' + esc(w.work_id) + '" onclick="selectWork(this.dataset.wid)">' +
+    '<div class="poster-media">' +
+    (imgUrl ? '<img loading="lazy" decoding="async" src="' + imgUrl + '" alt="' + esc(w.code) + '">' : '<div class="poster-placeholder">' + esc(w.code) + '</div>') +
+    '<div class="poster-tags">' + tagsHtml + '</div>' +
+    '<div class="poster-code"><span>' + esc(w.code) + '</span><span>' + esc(w.year || '') + '</span></div>' +
+    '</div>' +
+    '<div class="poster-body">' +
+    '<div class="poster-title" title="' + esc(w.title) + '">' + esc(w.title) + '</div>' +
+    '<div class="poster-meta">' + esc(actorsStr) + '</div>' +
+    '</div></article>';
+}
+
+function disconnectWallObserver() {
+  if (wallAutoFillRaf) {
+    cancelAnimationFrame(wallAutoFillRaf);
+    wallAutoFillRaf = 0;
+  }
+  if (wallObserver) {
+    wallObserver.disconnect();
+    wallObserver = null;
+  }
+}
+
+function scheduleWallViewportFill() {
+  if (wallAutoFillRaf) cancelAnimationFrame(wallAutoFillRaf);
+  if (activeView !== 'wall' || wallShownCount >= wallTotal) return;
+  wallAutoFillRaf = requestAnimationFrame(() => {
+    wallAutoFillRaf = 0;
+    if (activeView !== 'wall' || wallShownCount >= wallTotal) return;
+    const sentinel = document.getElementById('wallSentinel');
+    if (!sentinel) return;
+    const rect = sentinel.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 900;
+    if (rect.top <= vh + WALL_ROOT_MARGIN_PX) {
+      loadMoreWall();
+    }
+  });
+}
+
+function ensureWallObserver() {
+  disconnectWallObserver();
+  if (activeView !== 'wall' || wallShownCount >= wallTotal) return;
+  const sentinel = document.getElementById('wallSentinel');
+  if (!sentinel) return;
+  if (typeof IntersectionObserver !== 'undefined') {
+    wallObserver = new IntersectionObserver((entries) => {
+      if (activeView !== 'wall') return;
+      if (entries.some((e) => e.isIntersecting)) {
+        loadMoreWall();
+      }
+    }, { root: null, rootMargin: '420px 0px', threshold: 0 });
+    wallObserver.observe(sentinel);
+  }
+  scheduleWallViewportFill();
+}
+
+function updateWallSentinel() {
+  const sentinel = document.getElementById('wallSentinel');
+  if (!sentinel) return;
+  const total = wallTotal;
+  const shown = Math.min(wallShownCount, total);
+  if (total === 0) {
+    sentinel.textContent = '';
+    sentinel.classList.remove('has-more');
+    sentinel.title = '';
+    disconnectWallObserver();
+    return;
+  }
+  if (shown < total) {
+    sentinel.textContent = '滑动自动加载更多（已显示 ' + shown + ' / ' + total + ' 部）';
+    sentinel.classList.add('has-more');
+    sentinel.title = '滑动到底部自动加载，也可点击立即加载下一批';
+  } else {
+    sentinel.textContent = '已显示全部 ' + total + ' 部';
+    sentinel.classList.remove('has-more');
+    sentinel.title = '';
+    disconnectWallObserver();
+  }
+}
+
+function onSentinelClick() {
+  if (wallShownCount < wallTotal) {
+    loadMoreWall();
+  }
+}
+
+function loadMoreWall() {
+  return loadWallFromServer(true);
+}
+
+function replaceWall(works, total) {
+  closeDetail();
+  wallReady = false;
+  loadedQuery = wallQuery().toString();
+  appState.works = works;
+  wallTotal = total;
+  wallShownCount = works.length;
+  const grid = document.getElementById('wallGrid');
+  grid.innerHTML = works.length ? works.map(renderCardHtml).join('') :
+    '<div class="empty-state glass-card" style="grid-column:1/-1;">' +
+    (loadedQuery ? '没有符合条件的作品，试试清除筛选。' : '暂无作品。请先在「媒体库与刮削」绑定 MovieClaw video 媒体库。') + '</div>';
+  updateWallSentinel();
+  ensureWallObserver();
+}
+
+function closeDetail() {
+  if (detailRequest) detailRequest.abort();
+  detailRequest = null;
+  if (!selectedWorkId) return;
+  selectedWorkId = null;
+  document.querySelectorAll('#wallGrid .poster-card.selected').forEach(el => el.classList.remove('selected'));
+  renderDetailPanel(null);
+}
+
+async function selectWork(workId) {
+  const repeat = selectedWorkId === workId;
+  closeDetail();
+  if (repeat) return;
+  selectedWorkId = workId;
+  const request = detailRequest = new AbortController();
+  const card = document.querySelector('#wallGrid .poster-card[data-wid="' + CSS.escape(workId) + '"]');
+  if (card) card.classList.add('selected');
+  const box = document.getElementById('detailPanel');
+  box.className = 'detail-panel open';
+  box.textContent = (card ? card.querySelector('.poster-title').textContent : workId) + ' · 正在加载详情…';
+  try { window.focus(); box.focus({ preventScroll: true }); } catch (_) {}
+  try {
+    const detail = await apiFetch('/works/' + encodeURIComponent(workId), {signal: request.signal});
+    if (!request.signal.aborted && selectedWorkId === workId) renderDetailPanel(detail);
+  } catch (err) {
+    if (!request.signal.aborted) box.textContent = '加载详情失败，点击海报重试。' + err.message;
+  }
+}
+
+function renderDetailPanel(w) {
+  const box = document.getElementById('detailPanel');
+  if (!w) {
+    box.className = 'detail-panel';
+    box.innerHTML = '';
+    return;
+  }
+  const imgUrl = w.has_poster ? (API_BASE + '/images/' + encodeURIComponent(w.work_id) + '/poster?v=' + (w.image_version || 1)) : '';
+  const firstItem = (w.items || [])[0];
+  const playLinks = (w.items || []).map((it, idx) => {
+    const label = it.part_index ? ('播放 CD' + it.part_index) : (w.items.length > 1 ? ('播放分卷 ' + (idx + 1)) : '在 MovieClaw 中播放');
+    return '<a class="btn primary" href="/play/' + encodeURIComponent(it.mc_item_id) + '" target="_top">' + esc(label) + '</a>';
+  }).join('');
+  const detailLink = firstItem
+    ? '<a class="btn" href="/library/' + encodeURIComponent(firstItem.mc_library_id) + '/item/' + encodeURIComponent(firstItem.mc_item_id) + '" target="_top">在 MovieClaw 详情页打开 ↗</a>'
+    : '';
+
+  const actorsHtml = (w.actors || []).map((a) =>
+    '<button type="button" class="actor-chip sm" data-actor="' + esc(a.name) + '" onclick="pickActorChip(this.dataset.actor)" title="点击按演员筛选">' +
+      renderAvatarInner(a.name, a.avatar_url) +
+      '<span>' + esc(a.name) + '</span>' +
+    '</button>'
+  ).join(' ');
+  const genresHtml = (w.genres || []).slice(0, 12).map((g) => '<span class="badge muted">' + esc(g) + '</span>').join(' ');
+  const sidecarWarn = firstItem && firstItem.sidecar_skipped_reason === 'cloud_no_root'
+    ? '<div class="guidance-box warn">所属网盘库未挂载空本地目录，当前仅保存于插件私密海报墙。给该库补挂 1 个本地空目录并重扫即可同步原生海报墙。</div>'
+    : '';
+
+  box.className = 'detail-panel open';
+  box.innerHTML =
+    '<div class="detail-layout">' +
+      '<div class="detail-poster">' +
+        (imgUrl ? '<img loading="lazy" decoding="async" src="' + imgUrl + '" alt="' + esc(w.code) + '">' : '<div class="poster-placeholder">' + esc(w.code) + '</div>') +
+      '</div>' +
+      '<div>' +
+        '<div class="detail-head">' +
+          '<div>' +
+            '<h2>' + esc(w.code) + ' · ' + esc(w.title) + '</h2>' +
+            '<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
+              (w.release_date ? '<span class="badge muted">' + esc(w.release_date) + '</span>' : '') +
+              (w.runtime_min ? '<span class="badge muted">' + esc(w.runtime_min) + ' 分钟</span>' : '') +
+              (w.rating ? '<span class="badge ok">评分 ' + esc(w.rating) + '</span>' : '') +
+              (w.maker ? '<span class="badge muted">厂牌：' + esc(w.maker) + '</span>' : '') +
+              (w.series ? '<span class="badge muted">系列：' + esc(w.series) + '</span>' : '') +
+              '<span class="badge muted">来源：' + esc(w.meta_source) + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="btn sm" onclick="closeDetail()">收起详情</button>' +
+        '</div>' +
+        '<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:5px;">' + actorsHtml + '</div>' +
+        '<p class="detail-plot">' + esc(w.plot || '暂无剧情简介') + '</p>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:5px;">' + genresHtml + '</div>' +
+        sidecarWarn +
+        '<div class="detail-actions">' +
+          playLinks +
+          detailLink +
+          '<select id="detailCropSel" onchange="updateWorkCrop(\'' + esc(w.work_id) + '\', this.value)">' +
+            '<option value="right"' + (w.crop_mode === 'right' ? ' selected' : '') + '>海报裁切：右侧</option>' +
+            '<option value="center"' + (w.crop_mode === 'center' ? ' selected' : '') + '>海报裁切：居中</option>' +
+            '<option value="left"' + (w.crop_mode === 'left' ? ' selected' : '') + '>海报裁切：左侧</option>' +
+            '<option value="none"' + (w.crop_mode === 'none' ? ' selected' : '') + '>海报裁切：原图</option>' +
+          '</select>' +
+          (firstItem ? (
+            '<input type="text" id="detailManualCode" style="width:136px;" value="' + esc(w.code) + '" placeholder="手动指定番号">' +
+            '<button type="button" class="btn sm" onclick="rescrapeFromDetail(this,' + firstItem.mc_library_id + ',' + firstItem.mc_item_id + ')">重新匹配</button>' +
+            '<button type="button" class="btn sm" onclick="writeSidecarItem(this,' + firstItem.mc_library_id + ',' + firstItem.mc_item_id + ')">补写海报并同步</button>'
+          ) : '') +
+        '</div>' +
+      '</div>' +
+    '</div>';
+}
+
+async function updateWorkCrop(workId, cropMode) {
+  showInlineError('wallErr', '');
+  try {
+    await apiFetch('/works/' + encodeURIComponent(workId), {
+      method: 'PUT',
+      body: { crop_mode: cropMode }
+    });
+    recordLocalLog('info', '已切换作品 ' + workId + ' 裁切区为 ' + cropMode);
+    await loadWallFromServer();
+  } catch (err) {
+    recordLocalLog('error', '切换裁切失败：' + err.message);
+    showInlineError('wallErr', '切换裁切失败：' + err.message);
+  }
+}
+
+async function rescrapeFromDetail(btn, libId, itemId) {
+  showInlineError('wallErr', '');
+  const code = (document.getElementById('detailManualCode').value || '').trim();
+  try {
+    const res = await apiFetch('/items/' + libId + '/' + itemId + '/rescrape', {
+      method: 'POST',
+      body: { manual_code: code || null }
+    });
+    recordLocalLog('info', '单条重刮条目 #' + itemId + ' → ' + (res.outcome && res.outcome.kind), libId);
+    flashButton(btn, '已重刮 ✓');
+    await refreshAll();
+  } catch (err) {
+    recordLocalLog('error', '单条重刮失败：' + err.message, libId);
+    showInlineError('wallErr', '重刮失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function writeSidecarItem(btn, libId, itemId) {
+  showInlineError('wallErr', '');
+  try {
+    const res = await apiFetch('/items/' + libId + '/' + itemId + '/write-sidecar', { method: 'POST' });
+    if (res.sidecar && res.sidecar.skipped_reason === 'cloud_no_root') {
+      recordLocalLog('warn', '条目 #' + itemId + ' 所属网盘库缺少本地空目录，已跳过旁车写入', libId);
+      flashButton(btn, '缺本地目录', true);
+    } else {
+      recordLocalLog('info', '已为条目 #' + itemId + ' 补写海报/NFO 并触发 MovieClaw 刷新', libId);
+      flashButton(btn, '已同步 ✓');
+    }
+    await loadWallFromServer();
+  } catch (err) {
+    recordLocalLog('error', '补写海报失败：' + err.message, libId);
+    showInlineError('wallErr', '补写海报失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+function sourceModePill(diag) {
+  if (diag.source_mode === 'cloud_hidden_sidecar') return '<span class="badge blue">115 隐藏旁车</span>';
+  if (diag.source_mode === 'local') return '<span class="badge muted">本地库</span>';
+  return '<span class="badge warn">缺少本地根</span>';
+}
+
+function healthStatusPill(diag) {
+  if (diag.health_status === 'ready_native') return '<span class="badge ok">原生海报就绪</span>';
+  if (diag.health_status === 'warn_thumbnails_off') return '<span class="badge warn">需开缩略图</span>';
+  return '<span class="badge warn">仅插件墙</span>';
+}
+
+function toggleLibDisclosure(libId) {
+  const el = document.getElementById('lib-cfg-' + libId);
+  if (el) el.open = !el.open;
+}
+
+function renderOverview() {
+  const libs = appState.libraries || [];
+  const bound = libs.filter((l) => l.bound);
+  const unbound = libs.filter((l) => !l.bound);
+  const syncAllBtn = document.getElementById('syncAllLibsBtn');
+  if (syncAllBtn) syncAllBtn.disabled = bound.length === 0;
+
+  const boundBox = document.getElementById('boundLibrariesBox');
+  if (!bound.length) {
+    boundBox.innerHTML = '<div class="empty-state">暂未绑定媒体库，请从下方可绑定列表中选择 MovieClaw video 媒体库点击「绑定」。</div>';
+  } else {
+    const rowsHtml = bound.map((l) => {
+      const d = l.diagnosis;
+      const c = l.config;
+      const st = l.stats || {};
+      const pendingNum = (st.needs_manual || 0) + (st.ambiguous || 0) + (st.failed || 0);
+      const pathHint = (d.root_paths || []).join(', ') || (d.cloud_folders_count ? ('云盘文件夹 ' + d.cloud_folders_count + ' 个') : '无本地路径');
+      const autoPill = c.auto_scan_enabled
+        ? '<span class="badge ok">自动刮削开</span>'
+        : '<span class="badge muted">手动模式</span>';
+      const warnBox = d.health_status === 'ready_native'
+        ? ''
+        : '<div class="guidance-box warn">' + esc(d.guidance) + '</div>';
+      const intervalVal = c.scan_interval_min || 60;
+
+      return '<tr class="main-row">' +
+        '<th scope="row" class="lib-name-cell">' +
+          '<a class="lib-title-link" href="/library/' + l.mc_library_id + '" target="_top">' + esc(l.name) + ' ↗</a>' +
+          '<div class="cell-sub" title="' + esc(pathHint) + '">ID #' + l.mc_library_id + ' · ' + esc(pathHint) + '</div>' +
+        '</th>' +
+        '<td data-label="状态">' +
+          '<div class="pill-group">' + sourceModePill(d) + healthStatusPill(d) + autoPill + '</div>' +
+        '</td>' +
+        '<td data-label="进度" class="tnum">' +
+          '<div class="stat-line">' +
+            '<span><strong>' + (st.ready || 0) + '</strong> / ' + (st.total || 0) + '</span>' +
+            (pendingNum > 0 ? '<span class="badge warn">待处理 ' + pendingNum + '</span>' : '<span class="badge muted">旁车 ' + (st.sidecar_written || 0) + '</span>') +
+          '</div>' +
+        '</td>' +
+        '<td data-label="操作">' +
+          '<div class="row-actions">' +
+            '<button type="button" class="btn primary sm" title="立即增量刮削新片并同步海报到 MovieClaw" onclick="syncLibrary(this,' + l.mc_library_id + ',false)">同步</button>' +
+            '<button type="button" class="btn sm" title="展开或收起该库的策略开关与维护工具" onclick="toggleLibDisclosure(' + l.mc_library_id + ')">配置</button>' +
+            '<button type="button" class="btn danger sm" title="仅停止插件管理该媒体库，不删任何视频或已生成的海报" onclick="unbindLibrary(this,' + l.mc_library_id + ')">解绑</button>' +
+          '</div>' +
+        '</td>' +
+      '</tr>' +
+      '<tr class="drawer-row">' +
+        '<td colspan="4">' +
+          '<details class="lib-disclosure" id="lib-cfg-' + l.mc_library_id + '">' +
+            '<summary>策略与维护（自动刮削 · NFO/海报开关 · 巡检间隔 · 补写与核对）</summary>' +
+            '<div class="disclosure-body">' +
+              warnBox +
+              '<div class="switch-grid">' +
+                '<label class="switch-row" title="新文件入库时实时防抖触发，并由定时任务兜底巡检"><input type="checkbox"' + (c.auto_scan_enabled ? ' checked' : '') + ' onchange="updateLibOpt(' + l.mc_library_id + ',\'auto_scan_enabled\',this.checked)"> 自动刮削（新片入库自动同步海报）</label>' +
+                '<label class="switch-row"><input type="checkbox"' + (c.write_nfo ? ' checked' : '') + (d.can_write_sidecar ? '' : ' disabled') + ' onchange="updateLibOpt(' + l.mc_library_id + ',\'write_nfo\',this.checked)"> 写 NFO</label>' +
+                '<label class="switch-row"><input type="checkbox"' + (c.write_artwork ? ' checked' : '') + (d.can_write_sidecar ? '' : ' disabled') + ' onchange="updateLibOpt(' + l.mc_library_id + ',\'write_artwork\',this.checked)"> 写海报/背景图</label>' +
+                '<label class="switch-row"><input type="checkbox"' + (c.reuse_local_nfo ? ' checked' : '') + ' onchange="updateLibOpt(' + l.mc_library_id + ',\'reuse_local_nfo\',this.checked)"> 复用旧 NFO</label>' +
+                '<label class="switch-row"><input type="checkbox"' + (c.skip_scraped ? ' checked' : '') + ' onchange="updateLibOpt(' + l.mc_library_id + ',\'skip_scraped\',this.checked)"> 跳过已刮</label>' +
+                '<label class="switch-row">巡检间隔(分)<input type="number" min="10" max="1440" style="width:74px;padding:3px 7px;" value="' + intervalVal + '" onchange="updateLibOpt(' + l.mc_library_id + ',\'scan_interval_min\',Number(this.value||60))"></label>' +
+              '</div>' +
+              '<div class="maint-bar">' +
+                '<button type="button" class="btn sm" title="无视缓存强制重刮本库全部视频" onclick="syncLibrary(this,' + l.mc_library_id + ',true)">全部重刮</button>' +
+                (d.can_write_sidecar ? '<button type="button" class="btn sm" title="把已刮好的 NFO 与海报重新写入目录并刷新" onclick="backfillSidecars(this,' + l.mc_library_id + ')">补写旁车</button>' : '') +
+                '<button type="button" class="btn sm" title="通知 MovieClaw 立即刷新整库元数据与海报墙" onclick="refreshNativeLibrary(this,' + l.mc_library_id + ')">刷新原生库</button>' +
+                '<button type="button" class="btn sm" title="核对未刮削与缺少海报/NFO 的条目" onclick="runGapCheck(this,' + l.mc_library_id + ')">差距检查</button>' +
+              '</div>' +
+            '</div>' +
+          '</details>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    boundBox.innerHTML =
+      '<div class="table-wrapper" tabindex="0" role="region" aria-labelledby="boundLibsHeading">' +
+        '<table class="data-table responsive-stack">' +
+          '<caption>已绑定的 MovieClaw video 媒体库列表</caption>' +
+          '<thead><tr><th>媒体库</th><th>模式与状态</th><th>已刮 / 总数</th><th style="text-align:right;">操作</th></tr></thead>' +
+          '<tbody>' + rowsHtml + '</tbody>' +
+        '</table>' +
+      '</div>';
+  }
+
+  const unboundBox = document.getElementById('unboundLibrariesBox');
+  const unboundSec = document.getElementById('unboundSection');
+  if (!unbound.length) {
+    unboundSec.style.display = libs.length ? 'none' : 'block';
+    unboundBox.innerHTML = '<div class="empty-state">尚未发现其他可绑定的 MovieClaw video 媒体库。</div>';
+  } else {
+    unboundSec.style.display = 'block';
+    const uRows = unbound.map((l) => {
+      const d = l.diagnosis;
+      const pathHint = (d.root_paths || []).join(', ') || '（无本地目录）';
+      const cloudHint = d.cloud_folders_count ? (' · 云盘 ' + d.cloud_folders_count + ' 个') : '';
+      return '<tr class="main-row">' +
+        '<th scope="row" class="lib-name-cell">' +
+          '<a class="lib-title-link" href="/library/' + l.mc_library_id + '" target="_top">' + esc(l.name) + ' ↗</a>' +
+          '<div class="cell-sub">ID #' + l.mc_library_id + '</div>' +
+        '</th>' +
+        '<td data-label="路径"><div class="cell-sub" style="max-inline-size:380px;" title="' + esc(pathHint + cloudHint) + '">' + esc(pathHint + cloudHint) + '</div></td>' +
+        '<td data-label="预判"><div class="pill-group">' + sourceModePill(d) + healthStatusPill(d) + '</div></td>' +
+        '<td data-label="操作"><div class="row-actions"><button type="button" class="btn primary sm" onclick="bindLibrary(this,' + l.mc_library_id + ')">绑定</button></div></td>' +
+      '</tr>';
+    }).join('');
+    unboundBox.innerHTML =
+      '<div class="table-wrapper" tabindex="0" role="region" aria-labelledby="unboundLibsHeading">' +
+        '<table class="data-table responsive-stack">' +
+          '<caption>可绑定的 MovieClaw video 媒体库列表</caption>' +
+          '<thead><tr><th>媒体库</th><th>本地路径 / 云盘</th><th>模式预判</th><th style="text-align:right;">操作</th></tr></thead>' +
+          '<tbody>' + uRows + '</tbody>' +
+        '</table>' +
+      '</div>';
+  }
+}
+
+async function bindLibrary(btn, libId) {
+  showInlineError('overviewErr', '');
+  try {
+    await apiFetch('/libraries/bind', { method: 'POST', body: { mc_library_id: libId } });
+    recordLocalLog('info', '已绑定媒体库 #' + libId + '（默认开启自动刮削与原生海报同步）', libId);
+    flashButton(btn, '已绑定 ✓');
+    await refreshLibrariesOnly(true);
+  } catch (err) {
+    recordLocalLog('error', '绑定媒体库 #' + libId + ' 失败：' + err.message, libId);
+    showInlineError('overviewErr', '绑定失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function unbindLibrary(btn, libId) {
+  showInlineError('overviewErr', '');
+  try {
+    await apiFetch('/libraries/' + libId, { method: 'DELETE' });
+    recordLocalLog('info', '已取消绑定媒体库 #' + libId, libId);
+    flashButton(btn, '已解绑 ✓');
+    await refreshLibrariesOnly(true);
+  } catch (err) {
+    recordLocalLog('error', '解绑媒体库 #' + libId + ' 失败：' + err.message, libId);
+    showInlineError('overviewErr', '解绑失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function updateLibOpt(libId, key, value) {
+  showInlineError('overviewErr', '');
+  const body = {};
+  body[key] = value;
+  try {
+    await apiFetch('/libraries/' + libId, { method: 'PUT', body });
+    recordLocalLog('info', '已更新媒体库 #' + libId + ' 配置：' + key + '=' + value, libId);
+    const target = (appState.libraries || []).find((x) => x.mc_library_id === libId);
+    if (target && target.config) target.config[key] = value;
+    if (key === 'auto_scan_enabled') await refreshLibrariesOnly(false);
+  } catch (err) {
+    recordLocalLog('error', '更新媒体库 #' + libId + ' 失败：' + err.message, libId);
+    showInlineError('overviewErr', '更新设置失败：' + err.message);
+  }
+}
+
+async function syncAllBoundLibraries(btn) {
+  showInlineError('overviewErr', '');
+  try {
+    const res = await apiFetch('/libraries/sync-all', {
+      method: 'POST',
+      body: { force: false, async_job: true }
+    });
+    const okCount = (res.triggered || []).length;
+    const errCount = (res.errors || []).length;
+    recordLocalLog(errCount ? 'warn' : 'info', '已为 ' + okCount + ' 个已绑定库提交同步刮削任务' + (errCount ? ('（' + errCount + ' 个失败）') : ''));
+    flashButton(btn, '已提交 ' + okCount + ' 库 ✓', errCount > 0);
+    setTimeout(() => refreshAll(), 1800);
+  } catch (err) {
+    recordLocalLog('error', '批量同步失败：' + err.message);
+    showInlineError('overviewErr', '批量同步失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function syncLibrary(btn, libId, force) {
+  showInlineError('overviewErr', '');
+  try {
+    const res = await apiFetch('/libraries/' + libId + '/sync', {
+      method: 'POST',
+      body: { force: Boolean(force), async_job: true }
+    });
+    recordLocalLog('info', (force ? '已启动全部重刮' : '已启动增量同步') + '（媒体库 #' + libId + (res.job_id ? '，任务 ' + res.job_id : '') + '）', libId);
+    flashButton(btn, force ? '重刮中 ✓' : '已启动 ✓');
+    setTimeout(() => refreshAll(), 1600);
+  } catch (err) {
+    recordLocalLog('error', '启动刮削失败（库 #' + libId + '）：' + err.message, libId);
+    showInlineError('overviewErr', '启动刮削失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function backfillSidecars(btn, libId) {
+  showInlineError('overviewErr', '');
+  try {
+    const res = await apiFetch('/libraries/' + libId + '/backfill-sidecars', { method: 'POST' });
+    recordLocalLog('info', '补写旁车完成（库 #' + libId + '）：写出 ' + (res.written || 0) + ' 条，刷新 ' + (res.refreshed || 0) + ' 条', libId);
+    flashButton(btn, '已补写 ' + (res.written || 0) + ' ✓');
+    await refreshLibrariesOnly(false);
+  } catch (err) {
+    recordLocalLog('error', '补写旁车失败：' + err.message, libId);
+    showInlineError('overviewErr', '补写旁车失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function refreshNativeLibrary(btn, libId) {
+  showInlineError('overviewErr', '');
+  try {
+    await apiFetch('/libraries/' + libId + '/refresh-native', { method: 'POST' });
+    recordLocalLog('info', '已通知 MovieClaw 刷新媒体库 #' + libId + ' 原生元数据与海报墙', libId);
+    flashButton(btn, '已刷新 ✓');
+  } catch (err) {
+    recordLocalLog('error', '刷新原生库失败：' + err.message, libId);
+    showInlineError('overviewErr', '刷新原生库失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function runGapCheck(btn, libId) {
+  showInlineError('overviewErr', '');
+  try {
+    const res = await apiFetch('/libraries/' + libId + '/gap-check');
+    const panel = document.getElementById('gapCheckPanel');
+    panel.style.display = 'block';
+    panel.innerHTML =
+      '<div class="section-head"><h2>差距检查结果（媒体库 #' + libId + '）</h2><button type="button" class="btn sm" onclick="document.getElementById(\'gapCheckPanel\').style.display=\'none\'">收起</button></div>' +
+      '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-bottom:8px;">' +
+        '<span>MovieClaw 共有：<strong>' + res.live_count + '</strong></span>' +
+        '<span>插件已记录：<strong>' + res.ledger_count + '</strong></span>' +
+        '<span>尚未刮削：<strong>' + (res.untracked_ids || []).length + '</strong></span>' +
+        '<span>待处理/失败：<strong>' + res.pending_count + '</strong></span>' +
+        '<span>缺海报或 NFO：<strong>' + (res.missing_sidecar || []).length + '</strong></span>' +
+      '</div>' +
+      ((res.missing_sidecar || []).length
+        ? '<div class="log-list" style="max-height:200px;">' + res.missing_sidecar.map((m) => '<div class="log-item"><span>#' + m.mc_item_id + ' ' + esc(m.filename) + ' (NFO:' + (m.has_nfo ? '有' : '缺') + ' / 海报:' + (m.has_poster ? '有' : '缺') + ')</span></div>').join('') + '</div>'
+        : '<div style="font-size:12.5px;color:#86efac;">全部已刮削视频的海报与 NFO 都齐全。</div>');
+    recordLocalLog('info', '完成媒体库 #' + libId + ' 差距检查：未刮 ' + (res.untracked_ids || []).length + '，缺旁车 ' + (res.missing_sidecar || []).length, libId);
+    flashButton(btn, '已核对 ✓');
+  } catch (err) {
+    recordLocalLog('error', '差距检查失败：' + err.message, libId);
+    showInlineError('overviewErr', '差距检查失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+function renderPending() {
+  const filter = document.getElementById('pendingStatusFilter').value;
+  const rows = (appState.pending || []).filter((p) => filter === 'all' || p.status === filter);
+  const box = document.getElementById('pendingListBox');
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty-state">当前没有待处理或失败条目。</div>';
+    return;
+  }
+  box.innerHTML = rows.map((p) => {
+    const badge = p.status === 'needs_manual'
+      ? '<span class="badge warn">无番号</span>'
+      : (p.status === 'ambiguous' ? '<span class="badge blue">多候选歧义</span>' : '<span class="badge err">失败</span>');
+    const candsHtml = (p.candidates || []).length
+      ? '<div class="cand-list">' + p.candidates.map((c) => (
+          '<button type="button" class="btn sm" onclick="pickCandidate(this,' + p.mc_library_id + ',' + p.mc_item_id + ',\'' + esc(c.provider) + '\',\'' + esc(c.id) + '\')">选定 ' + esc(c.number || c.id) + ' · ' + esc((c.title || '').slice(0, 22)) + '</button>'
+        )).join('') + '</div>'
+      : '';
+    const inputId = 'manualCode_' + p.mc_library_id + '_' + p.mc_item_id;
+    return '<div class="pending-row">' +
+      '<div class="pending-row-top">' +
+        '<div>' +
+          badge + ' <strong>' + esc(p.filename) + '</strong>' +
+          '<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">库 #' + p.mc_library_id + ' · 条目 #' + p.mc_item_id + ' · ' + esc(p.last_error || '') + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
+          '<input type="text" id="' + inputId + '" style="width:140px;" value="' + esc(p.norm_code || '') + '" placeholder="输入番号如 SSIS-001">' +
+          '<button type="button" class="btn primary sm" onclick="rescrapePending(this,' + p.mc_library_id + ',' + p.mc_item_id + ',\'' + inputId + '\')">立即重刮</button>' +
+          '<button type="button" class="btn sm" onclick="ignorePending(this,' + p.mc_library_id + ',' + p.mc_item_id + ')">忽略</button>' +
+        '</div>' +
+      '</div>' +
+      candsHtml +
+    '</div>';
+  }).join('');
+}
+
+async function rescrapePending(btn, libId, itemId, inputId) {
+  showInlineError('pendingErr', '');
+  const code = (document.getElementById(inputId).value || '').trim();
+  try {
+    const res = await apiFetch('/items/' + libId + '/' + itemId + '/rescrape', {
+      method: 'POST',
+      body: { manual_code: code || null }
+    });
+    recordLocalLog('info', '待处理条目 #' + itemId + ' 重刮完成 → ' + (res.outcome && res.outcome.kind), libId);
+    flashButton(btn, '已重刮 ✓');
+    await refreshAll();
+  } catch (err) {
+    recordLocalLog('error', '重刮条目 #' + itemId + ' 失败：' + err.message, libId);
+    showInlineError('pendingErr', '重刮失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function pickCandidate(btn, libId, itemId, provider, movieId) {
+  showInlineError('pendingErr', '');
+  try {
+    const res = await apiFetch('/items/' + libId + '/' + itemId + '/rescrape', {
+      method: 'POST',
+      body: { provider, movie_id: movieId }
+    });
+    recordLocalLog('info', '条目 #' + itemId + ' 选定候选 ' + provider + '/' + movieId + ' → ' + (res.outcome && res.outcome.kind), libId);
+    flashButton(btn, '已选定 ✓');
+    await refreshAll();
+  } catch (err) {
+    recordLocalLog('error', '选定候选失败：' + err.message, libId);
+    showInlineError('pendingErr', '选定候选失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function ignorePending(btn, libId, itemId) {
+  showInlineError('pendingErr', '');
+  try {
+    await apiFetch('/items/' + libId + '/' + itemId + '/ignore', { method: 'POST' });
+    recordLocalLog('info', '已忽略待处理条目 #' + itemId, libId);
+    appState.pending = (appState.pending || []).filter((p) => !(p.mc_library_id === libId && p.mc_item_id === itemId));
+    appState.pending_count = appState.pending.length;
+    renderSummary();
+    renderPending();
+  } catch (err) {
+    showInlineError('pendingErr', '操作失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+async function retryAllFailed(btn) {
+  showInlineError('pendingErr', '');
+  try {
+    const res = await apiFetch('/libraries/sync-all', {
+      method: 'POST',
+      body: { force: false, only_retry_failed: true, async_job: true }
+    });
+    const cnt = (res.triggered || []).length;
+    recordLocalLog('info', '已为 ' + cnt + ' 个绑定库提交失败项重试任务');
+    flashButton(btn, cnt ? ('已提交 ' + cnt + ' 库 ✓') : '无绑定库', !cnt);
+    setTimeout(() => refreshAll(), 1500);
+  } catch (err) {
+    recordLocalLog('error', '批量重试提交失败：' + err.message);
+    showInlineError('pendingErr', '重试提交失败：' + err.message);
+    flashButton(btn, '失败', true);
+  }
+}
+
+function setLogFilter(level) {
+  logLevelFilter = level;
+  document.querySelectorAll('#logLevelFilters button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.level === level);
+  });
+  renderLogsView();
+}
+
+function renderLogsView() {
+  const jobs = appState.jobs || [];
+  const jobsBox = document.getElementById('jobsTableBox');
+  if (!jobs.length) {
+    jobsBox.innerHTML = '<div class="empty-state">暂无刮削任务记录。</div>';
+  } else {
+    const jRows = jobs.map((j) => {
+      const s = j.stats || {};
+      const stCls = j.status === 'completed' ? 'ok' : (j.status === 'failed' ? 'err' : 'blue');
+      const summaryTxt = s.total != null
+        ? ('共 ' + s.total + ' · 新刮 ' + (s.scraped || 0) + ' · 复用 ' + (s.reused_nfo || 0) + ' · 旁车 ' + (s.sidecars_written || 0) + ' · 失败 ' + (s.failed || 0))
+        : '队列中';
+      return '<tr class="main-row">' +
+        '<th scope="row">' + esc(j.library_name || ('库 #' + j.mc_library_id)) + '</th>' +
+        '<td data-label="时间" class="tnum">' + esc(formatTs(j.finished_at || j.created_at)) + '</td>' +
+        '<td data-label="状态"><span class="badge ' + stCls + '">' + esc(j.status || '-') + '</span></td>' +
+        '<td data-label="结果" class="tnum">' + esc(summaryTxt) + '</td>' +
+      '</tr>';
+    }).join('');
+    jobsBox.innerHTML =
+      '<div class="table-wrapper" tabindex="0" role="region" aria-labelledby="jobsTableHeading">' +
+        '<table class="data-table responsive-stack">' +
+          '<caption>近期刮削任务记录</caption>' +
+          '<thead><tr><th>媒体库</th><th>时间</th><th>状态</th><th>执行统计</th></tr></thead>' +
+          '<tbody>' + jRows + '</tbody>' +
+        '</table>' +
+      '</div>';
+  }
+
+  const logs = (appState.logs || []).filter((lg) => {
+    if (logLevelFilter === 'all') return true;
+    return String(lg.level || 'info').toLowerCase() === logLevelFilter;
+  });
+  const logsBox = document.getElementById('logsListBox');
+  logsBox.innerHTML = logs.length
+    ? logs.map((lg) => {
+        const lv = String(lg.level || 'info').toLowerCase();
+        const bCls = lv === 'error' ? 'err' : (lv === 'warn' ? 'warn' : 'muted');
+        return '<div class="log-item">' +
+          '<span class="log-ts tnum">' + esc(formatTs(lg.ts)) + '</span>' +
+          '<span class="badge ' + bCls + '">' + esc(lv.toUpperCase()) + '</span>' +
+          '<span>' + esc(lg.message) + '</span>' +
+        '</div>';
+      }).join('')
+    : '<div class="empty-state">当前筛选条件下暂无运行日志。</div>';
+}
+
+function normalizeMirrorUrl(url) {
+  const s = String(url || '').trim();
+  return s ? (s.endsWith('/') ? s : (s + '/')) : '';
+}
+
+function selectGfriendsPreset(url) {
+  const inp = document.getElementById('cfgGfriendsUrl');
+  if (inp) inp.value = url;
+  syncGfriendsPresetUi();
+}
+
+function syncGfriendsPresetUi() {
+  const inp = document.getElementById('cfgGfriendsUrl');
+  const cur = normalizeMirrorUrl(inp ? inp.value : '');
+  let matched = false;
+  document.querySelectorAll('[data-gfriends-preset]').forEach((btn) => {
+    const target = normalizeMirrorUrl(btn.dataset.gfriendsPreset);
+    const isHit = Boolean(cur) && cur === target;
+    btn.classList.toggle('active', isHit);
+    if (isHit) matched = true;
+  });
+  const customBadge = document.getElementById('gfriendsCustomBadge');
+  if (customBadge) {
+    const isCustom = Boolean(cur) && !matched;
+    customBadge.style.display = isCustom ? 'inline-flex' : 'none';
+    customBadge.className = isCustom ? 'badge blue' : 'badge muted';
+  }
+}
+
+function renderSettings() {
+  const s = appState.settings || {};
+  document.getElementById('cfgUrl').value = s.metatube_url || '';
+  document.getElementById('cfgToken').value = s.metatube_token || '';
+  document.getElementById('cfgConcurrency').value = s.concurrency || 3;
+  document.getElementById('cfgTimeout').value = s.timeout_seconds || 15;
+  document.getElementById('cfgRetries').value = s.max_retries != null ? s.max_retries : 2;
+  document.getElementById('cfgJitter').value = s.jitter_ms != null ? s.jitter_ms : 120;
+  document.getElementById('cfgProxy').value = s.proxy || '';
+  document.getElementById('cfgCropMode').value = s.image_crop_mode || 'right';
+  document.getElementById('cfgBadge').value = s.image_badge || '';
+  document.getElementById('cfgGfriendsUrl').value = s.gfriends_base_url || 'https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/';
+  syncGfriendsPresetUi();
+  document.getElementById('cfgUseMtImage').checked = s.use_metatube_image_proxy !== false;
+  document.getElementById('cfgFallback').checked = s.fallback_search !== false;
+  document.getElementById('cfgDefaultBlur').checked = s.default_blur_cover !== false;
+  document.getElementById('cfgGfriendsEnabled').checked = s.gfriends_enabled !== false;
+  document.getElementById('cfgWhitelist').value = (s.image_whitelist || []).join('\n');
+
+}
+
+function renderAliases() {
+  const aliases = appState.actor_aliases || {};
+  document.getElementById('cfgAliases').value = Object.keys(aliases).sort().map((k) => k + '=' + aliases[k]).join('\n');
+}
+
+async function testMetaTube(btn, fromForm) {
+  showInlineError('settingsErr', '');
+  const body = fromForm ? {
+    metatube_url: document.getElementById('cfgUrl').value.trim(),
+    metatube_token: document.getElementById('cfgToken').value.trim(),
+    proxy: document.getElementById('cfgProxy').value.trim(),
+    timeout_seconds: Number(document.getElementById('cfgTimeout').value || 15)
+  } : {};
+  try {
+    const res = await apiFetch('/settings/test-metatube', { method: 'POST', body });
+    const desc = document.getElementById('mtStatusDesc');
+    if (desc) desc.textContent = res.message || (res.ok ? '连接正常' : '连接失败');
+    recordLocalLog(res.ok ? 'info' : 'warn', 'MetaTube 连通性检测：' + (res.message || (res.ok ? '成功' : '失败')));
+    flashButton(btn, res.ok ? '连接正常 ✓' : '连接失败', !res.ok);
+    if (!res.ok) showInlineError('settingsErr', res.message || '连接失败');
+  } catch (err) {
+    recordLocalLog('error', 'MetaTube 连通性检测异常：' + err.message);
+    showInlineError('settingsErr', '测试连接异常：' + err.message);
+    flashButton(btn, '异常', true);
+  }
+}
+
+async function saveSettings(btn) {
+  showInlineError('settingsErr', '');
+  const whitelist = document.getElementById('cfgWhitelist').value
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const body = {
+    metatube_url: document.getElementById('cfgUrl').value.trim(),
+    metatube_token: document.getElementById('cfgToken').value.trim(),
+    concurrency: Number(document.getElementById('cfgConcurrency').value || 3),
+    timeout_seconds: Number(document.getElementById('cfgTimeout').value || 15),
+    max_retries: Number(document.getElementById('cfgRetries').value || 2),
+    jitter_ms: Number(document.getElementById('cfgJitter').value || 120),
+    proxy: document.getElementById('cfgProxy').value.trim(),
+    image_crop_mode: document.getElementById('cfgCropMode').value,
+    image_badge: document.getElementById('cfgBadge').value.trim(),
+    gfriends_base_url: document.getElementById('cfgGfriendsUrl').value.trim(),
+    use_metatube_image_proxy: document.getElementById('cfgUseMtImage').checked,
+    fallback_search: document.getElementById('cfgFallback').checked,
+    default_blur_cover: document.getElementById('cfgDefaultBlur').checked,
+    gfriends_enabled: document.getElementById('cfgGfriendsEnabled').checked,
+    image_whitelist: whitelist
+  };
+  try {
+    appState.settings = await apiFetch('/settings', { method: 'PUT', body });
+    renderSummary();
+    recordLocalLog('info', '已保存 MetaTube 插件全局设置');
+    flashButton(btn, '已保存 ✓');
+  } catch (err) {
+    recordLocalLog('error', '保存设置失败：' + err.message);
+    showInlineError('settingsErr', '保存设置失败：' + err.message);
+    flashButton(btn, '保存失败', true);
+  }
+}
+
+async function saveAliases(btn) {
+  showInlineError('aliasesErr', '');
+  const aliases = {};
+  document.getElementById('cfgAliases').value.split(/\r?\n/).forEach((line) => {
+    const idx = line.indexOf('=');
+    if (idx > 0) {
+      const k = line.slice(0, idx).trim();
+      const v = line.slice(idx + 1).trim();
+      if (k && v) aliases[k] = v;
+    }
+  });
+  try {
+    const res = await apiFetch('/aliases', { method: 'PUT', body: { aliases } });
+    appState.actor_aliases = res.aliases || aliases;
+    wallReady = false;
+    dirtyViews.wall = true;
+    recordLocalLog('info', '已保存女优别名归一表（共 ' + res.count + ' 条，' + res.shards + ' 个分片）');
+    flashButton(btn, '已保存 ✓');
+  } catch (err) {
+    recordLocalLog('error', '保存别名表失败：' + err.message);
+    showInlineError('aliasesErr', '保存别名表失败：' + err.message);
+    flashButton(btn, '保存失败', true);
+  }
+}
+
+document.addEventListener('click', (ev) => {
+  if (activeView !== 'wall') return;
+  const t = ev.target;
+  if (!(t instanceof Element)) return;
+  const onInteractive = Boolean(t.closest('button, a, input, select, textarea, label, summary, .actor-chip'));
+  if (onInteractive || t.closest('#detailPanel, .poster-card')) {
+    return;
+  }
+
+  // 1. 详情面板已展开：点击面板/海报卡/交互控件之外的任意空白处（含顶栏/工具栏/演员栏/页底留白）立即收起详情
+  if (selectedWorkId !== null) {
+    closeDetail();
+    return;
+  }
+
+  // 2. 详情未展开且已选中单演员：点击空白区域恢复全部热门演员头像列表
+  const actorSel = document.getElementById('wallActorFilter');
+  if (actorSel && actorSel.value) {
+    pickActorChip(actorSel.value);
+  }
+});
+
+window.addEventListener('keydown', (ev) => {
+  if (activeView !== 'wall') return;
+  const isEsc = ev.key === 'Escape' || ev.key === 'Esc' || ev.keyCode === 27;
+  if (!isEsc) return;
+  if (selectedWorkId !== null) {
+    ev.preventDefault();
+    closeDetail();
+    return;
+  }
+  const actorSel = document.getElementById('wallActorFilter');
+  if (actorSel && actorSel.value) {
+    ev.preventDefault();
+    pickActorChip(actorSel.value);
+  }
+}, true);
+
+refreshAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+[plugin]
+id = "mc-metatube-library"
+title = "MetaTube 影音刮削墙"
+version = "0.1.13"
+entry = "mc_metatube_library"
+runtime = "process"
+sdk = "^1.1"
+description = "基于 MovieClaw 原生 video 媒体库的 MetaTube 并发刮削与私密海报墙插件。支持本地硬盘库旧 NFO 复用与可选旁车，以及 cloud-115 网盘库通过 .movieclaw-cloud 隐藏目录实现 0 写入 115 的原生海报墙与元数据同步。"
+
+[requires]
+"host-ops" = "^1.0"
+"plugin-data" = "^1.0"
+"plugin-files" = "^1.0"
+"plugin-routes" = "^1.0"
+"plugin-jobs" = "^1.0"
+"job-handlers" = "^1.2"
+"scheduled-tasks" = "^1.1"
+"library.files.added" = "^2.0"
+
+[permissions]
+operations = [
+  "library.list",
+  "library.get",
+  "library.items.list",
+  "library.items.get",
+  "library.items.refresh-metadata",
+  "library.metadata.refresh-library",
+  "library.scan.start",
+]
+paths = [
+  { path = "library", mode = "rw" },
+]
+network = true

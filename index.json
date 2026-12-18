@@ -1,7 +1,52 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T06:00:00Z",
+  "generated_at": "2026-12-18T06:20:00Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
-  "plugins": []
+  "plugins": [
+    {
+      "id": "metatube-mc",
+      "title": "MetaTube 刮削",
+      "version": "0.2.0",
+      "summary": "为选定的其他媒体库批量匹配 MetaTube 资料，生成 NFO、海报与背景图并刷新。",
+      "category": "library",
+      "author": "zaiwuli",
+      "license": "MIT",
+      "origin": "community",
+      "path": "plugins/metatube-mc"
+    },
+    {
+      "id": "wecom-bot",
+      "title": "企业微信交互直推",
+      "version": "2.3.7",
+      "summary": "企业微信自建应用直推，支持入库、播放、上传文件名和中文模板。",
+      "category": "messaging",
+      "author": "Migflyway",
+      "license": "见仓库许可证",
+      "origin": "official",
+      "path": "plugins/wecom-bot"
+    },
+    {
+      "id": "cd2-115-sub",
+      "title": "115 云盘追更订阅 (CD2)",
+      "version": "0.2.0",
+      "summary": "基于 CloudDrive2 Token 的 115 影视追更订阅（原生分库、防串片、待确认收件箱与可选洗版）",
+      "category": "tools",
+      "author": "community",
+      "license": "MIT",
+      "origin": "community",
+      "path": "plugins/cd2-115-sub"
+    },
+    {
+      "id": "mc-metatube-library",
+      "title": "MetaTube 影音刮削墙",
+      "version": "0.1.13",
+      "summary": "统一对接原生 video 库的 MetaTube 并发刮削与私密海报墙插件。",
+      "category": "library",
+      "author": "zaiwuli",
+      "license": "MIT",
+      "origin": "community",
+      "path": "plugins/mc-metatube-library"
+    }
+  ]
 }
