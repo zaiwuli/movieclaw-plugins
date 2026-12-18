@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T15:04:25Z",
+  "generated_at": "2026-12-18T17:28:00Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -4102,7 +4102,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 1,
+      "downloads": 2,
       "latest": "0.2.0",
       "latest_stable": "0.2.0",
       "versions": [
