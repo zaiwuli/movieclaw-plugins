@@ -23,6 +23,13 @@ import httpx
 from pydantic import BaseModel, Field
 
 from .gfriends import DEFAULT_GFRIENDS_BASE_URL, GfriendsClient, normalize_base_url
+from .mappings import (
+    DEFAULT_ACTOR_MAPPING_URL,
+    DEFAULT_GENRE_MAPPING_URL,
+    MappingClient,
+    clean_genres,
+    normalize_mapping_lang,
+)
 from .images import (
     DEFAULT_IMAGE_WHITELIST,
     PrivateImageCache,
@@ -46,7 +53,7 @@ from .parser import extract_code, normalize_manual_code, safe_work_id
 from .storage import SplitKeyStorage
 
 PLUGIN_ID = "mc-metatube-library"
-VERSION = "0.1.13"
+VERSION = "0.1.14"
 JOB_TYPE_SYNC = f"{PLUGIN_ID}:sync"
 OVERVIEW_TTL_SECONDS = 60.0
 MISSING_STREAK_THRESHOLD = 3
@@ -88,6 +95,30 @@ class PluginSettings(BaseModel):
     gfriends_base_url: str = Field(
         default=DEFAULT_GFRIENDS_BASE_URL,
         description="Gfriends Filetree.json 与头像仓库镜像基地址",
+    )
+    mapping_lang: str = Field(
+        default="zh_cn",
+        description="远程映射表目标语言：zh_cn / zh_tw / jp",
+    )
+    mapping_apply_nfo: bool = Field(
+        default=True,
+        description="写入 NFO 时同步归一女优名与清洗标签",
+    )
+    actor_mapping_enabled: bool = Field(
+        default=True,
+        description="启用远程女优别名映射表",
+    )
+    actor_mapping_url: str = Field(
+        default=DEFAULT_ACTOR_MAPPING_URL,
+        description="远程女优别名映射表地址（支持 XML / JSON）",
+    )
+    genre_mapping_enabled: bool = Field(
+        default=True,
+        description="启用远程标签清洗表",
+    )
+    genre_mapping_url: str = Field(
+        default=DEFAULT_GENRE_MAPPING_URL,
+        description="远程标签清洗表地址（mapping_info.xml）",
     )
 
 
@@ -202,6 +233,7 @@ class MetaTubeEngine:
         self.image_cache.on_image_saved = self._patch_image_in_cache
         self.image_cache.on_avatar_saved = self._patch_avatar_in_cache
         self.gfriends = GfriendsClient(adapter.files, storage, http_client=http_client)
+        self.mappings = MappingClient(adapter.files, storage, http_client=http_client)
         self._http_client = http_client
         self.jobs_client = jobs_client
         self.log = log or logging.getLogger(PLUGIN_ID)
@@ -306,16 +338,96 @@ class MetaTubeEngine:
             if k == "metatube_token" and str(v).strip() == "***":
                 continue
             merged[k] = v
+        merged["mapping_lang"] = normalize_mapping_lang(str(merged.get("mapping_lang") or "zh_cn"))
         updated = PluginSettings(**merged)
+        mapping_changed = any(
+            getattr(current, f) != getattr(updated, f)
+            for f in (
+                "mapping_lang",
+                "actor_mapping_enabled",
+                "actor_mapping_url",
+                "genre_mapping_enabled",
+                "genre_mapping_url",
+            )
+        )
         await self.storage.save_settings_raw(updated.model_dump())
+        if mapping_changed:
+            # 映射表设置变更后刷新内存墙快照以立即生效
+            self._wall_snapshot = None
         await self.storage.append_log("info", "已更新 MetaTube 插件全局设置")
         return updated
 
     async def get_actor_aliases(self) -> Dict[str, str]:
-        stored = await self.storage.get_actor_aliases()
-        if not stored:
-            return dict(DEFAULT_ACTOR_ALIASES)
-        return stored
+        """返回用户手动覆盖的女优别名（供设置页编辑，保持轻量）。"""
+        return await self.storage.get_actor_aliases()
+
+    async def _get_remote_actor_aliases(self, cfg: PluginSettings) -> Dict[str, str]:
+        if not cfg.actor_mapping_enabled or not cfg.actor_mapping_url:
+            return {}
+        return await self.mappings.get_actor_aliases(
+            cfg.actor_mapping_url,
+            cfg.mapping_lang,
+            proxy=cfg.proxy,
+            timeout=max(15.0, float(cfg.timeout_seconds)),
+        )
+
+    async def get_effective_actor_aliases(
+        self, cfg: Optional[PluginSettings] = None
+    ) -> Dict[str, str]:
+        """合并生效的女优别名表：内置兜底 < 远程映射表 < 用户手动覆盖。"""
+        settings = cfg or await self.get_settings()
+        manual, remote = await asyncio.gather(
+            self.storage.get_actor_aliases(),
+            self._get_remote_actor_aliases(settings),
+        )
+        merged = dict(DEFAULT_ACTOR_ALIASES)
+        merged.update(remote)
+        merged.update(manual)
+        return merged
+
+    async def get_effective_genre_mapping(
+        self, cfg: Optional[PluginSettings] = None
+    ) -> Dict[str, str]:
+        settings = cfg or await self.get_settings()
+        if not settings.genre_mapping_enabled or not settings.genre_mapping_url:
+            return {}
+        return await self.mappings.get_genre_mapping(
+            settings.genre_mapping_url,
+            settings.mapping_lang,
+            proxy=settings.proxy,
+            timeout=max(15.0, float(settings.timeout_seconds)),
+        )
+
+    def _prepare_work_for_nfo(
+        self,
+        work: Dict[str, Any],
+        cfg: PluginSettings,
+        aliases: Dict[str, str],
+        genre_mapping: Dict[str, str],
+    ) -> Dict[str, Any]:
+        if not cfg.mapping_apply_nfo:
+            return work
+        locked = set(work.get("locked_fields") or [])
+        out = dict(work)
+        if "actors" not in locked and aliases:
+            norm_actors: List[Dict[str, Any]] = []
+            seen: set[str] = set()
+            for a in work.get("actors") or []:
+                raw_name = a.get("name") if isinstance(a, dict) else str(a)
+                cname = self._canonical_actor(raw_name, aliases)
+                if not cname or cname in seen:
+                    continue
+                seen.add(cname)
+                if isinstance(a, dict):
+                    item = dict(a)
+                    item["name"] = cname
+                    norm_actors.append(item)
+                else:
+                    norm_actors.append({"name": cname})
+            out["actors"] = norm_actors
+        if "genres" not in locked and genre_mapping:
+            out["genres"] = clean_genres(work.get("genres") or [], genre_mapping)
+        return out
 
     async def save_actor_aliases(self, aliases: Dict[str, str]) -> Dict[str, Any]:
         shards = await self.storage.save_actor_aliases(aliases)
@@ -777,7 +889,7 @@ class MetaTubeEngine:
             return False
         changed_thumb = False
         try:
-            aliases = await self.get_actor_aliases()
+            aliases = await self.get_effective_actor_aliases(cfg)
             rev_aliases = self._reverse_aliases_map(aliases)
             sem = asyncio.Semaphore(max(1, min(int(cfg.concurrency), 4)))
 
@@ -890,11 +1002,14 @@ class MetaTubeEngine:
         self._avatar_sync_status = st
 
         try:
-            cfg, aliases, works_map, cached = await asyncio.gather(
+            cfg, works_map, cached = await asyncio.gather(
                 self.get_settings(),
-                self.get_actor_aliases(),
                 self.storage.list_works(),
                 self.image_cache.list_cached_avatars(),
+            )
+            aliases, genre_mapping = await asyncio.gather(
+                self.get_effective_actor_aliases(cfg),
+                self.get_effective_genre_mapping(cfg),
             )
             rev_aliases = self._reverse_aliases_map(aliases)
             actor_targets: Dict[str, Tuple[str, str, str]] = {}
@@ -1043,7 +1158,8 @@ class MetaTubeEngine:
                 st["nfo_total"] = len(nfo_jobs)
                 for lid, it, w in nfo_jobs:
                     paths = sidecar_paths_for(str(it["file_path"]))
-                    nfo_xml = render_nfo(w, part_index=it.get("part_index"))
+                    nfo_work = self._prepare_work_for_nfo(w, cfg, aliases, genre_mapping)
+                    nfo_xml = render_nfo(nfo_work, part_index=it.get("part_index"))
                     if await self.adapter.write_text(paths["nfo"], nfo_xml):
                         st["nfo_rewritten"] += 1
                         try:
@@ -1114,7 +1230,16 @@ class MetaTubeEngine:
         written_fanart = False
 
         if lib_cfg.get("write_nfo", True):
-            nfo_xml = render_nfo(work, part_index=item.get("part_index"))
+            cfg_nfo = await self.get_settings()
+            if cfg_nfo.mapping_apply_nfo:
+                nfo_aliases, nfo_genres = await asyncio.gather(
+                    self.get_effective_actor_aliases(cfg_nfo),
+                    self.get_effective_genre_mapping(cfg_nfo),
+                )
+                nfo_work = self._prepare_work_for_nfo(work, cfg_nfo, nfo_aliases, nfo_genres)
+            else:
+                nfo_work = work
+            nfo_xml = render_nfo(nfo_work, part_index=item.get("part_index"))
             written_nfo = await self.adapter.write_text(paths["nfo"], nfo_xml)
 
         if lib_cfg.get("write_artwork", True):
@@ -2360,10 +2485,13 @@ class MetaTubeEngine:
         self._apply_or_buffer_patch(_apply)
 
     def _patch_aliases_in_cache(self, aliases: Dict[str, str]) -> None:
-        effective = dict(aliases) if aliases else dict(DEFAULT_ACTOR_ALIASES)
+        manual = dict(aliases) if aliases else {}
 
         def _apply(snap: Dict[str, Any]) -> None:
-            snap["aliases"] = dict(effective)
+            merged = dict(DEFAULT_ACTOR_ALIASES)
+            merged.update(snap.get("remote_aliases") or {})
+            merged.update(manual)
+            snap["aliases"] = merged
             snap["views"].clear()
 
         self._apply_or_buffer_patch(_apply)
@@ -2428,7 +2556,7 @@ class MetaTubeEngine:
                     (
                         cfgs,
                         works,
-                        aliases,
+                        manual_aliases,
                         images,
                         avatars,
                         cfg,
@@ -2436,7 +2564,7 @@ class MetaTubeEngine:
                     ) = await asyncio.gather(
                         self.storage.list_library_configs(),
                         self.storage.list_works(),
-                        self.get_actor_aliases(),
+                        self.storage.get_actor_aliases(),
                         self.image_cache.list_cached_names(),
                         self.image_cache.list_cached_avatars(),
                         self.get_settings(),
@@ -2446,18 +2574,28 @@ class MetaTubeEngine:
                     self._mc_libs_cache = list(mc_libs)
                     self._mc_libs_expires = time.monotonic() + OVERVIEW_TTL_SECONDS
                 else:
-                    cfgs, works, aliases, images, avatars = await asyncio.gather(
+                    cfgs, works, manual_aliases, images, avatars, cfg = await asyncio.gather(
                         self.storage.list_library_configs(),
                         self.storage.list_works(),
-                        self.get_actor_aliases(),
+                        self.storage.get_actor_aliases(),
                         self.image_cache.list_cached_names(),
                         self.image_cache.list_cached_avatars(),
+                        self.get_settings(),
                     )
-                items = await self.storage.list_items_multi(cfgs.keys())
+                items, remote_aliases, genre_mapping = await asyncio.gather(
+                    self.storage.list_items_multi(cfgs.keys()),
+                    self._get_remote_actor_aliases(cfg),
+                    self.get_effective_genre_mapping(cfg),
+                )
+                aliases = dict(DEFAULT_ACTOR_ALIASES)
+                aliases.update(remote_aliases)
+                aliases.update(manual_aliases)
                 snapshot: Dict[str, Any] = {
                     "bound_cfgs": cfgs,
                     "works_map": works,
+                    "remote_aliases": remote_aliases,
                     "aliases": aliases,
+                    "genre_mapping": genre_mapping,
                     "cached_image_names": images,
                     "cached_avatar_keys": avatars,
                     "items_by_lib": items,
@@ -2506,6 +2644,7 @@ class MetaTubeEngine:
         items_by_lib = snapshot["items_by_lib"]
         works_map = snapshot["works_map"]
         aliases = snapshot["aliases"]
+        genre_mapping = snapshot.get("genre_mapping") or {}
         cached_image_names = snapshot["cached_image_names"]
         cached_avatar_keys = snapshot["cached_avatar_keys"]
 
@@ -2587,7 +2726,7 @@ class MetaTubeEngine:
                     "maker": maker_name,
                     "series": series_name,
                     "director": w.get("director") or "",
-                    "genres": w.get("genres") or [],
+                    "genres": clean_genres(w.get("genres") or [], genre_mapping),
                     "actors": norm_actors,
                     "meta_source": w.get("meta_source") or "metatube",
                     "crop_mode": w.get("crop_mode") or "right",
