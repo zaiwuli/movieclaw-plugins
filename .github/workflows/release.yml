@@ -35,7 +35,7 @@ jobs:
       - name: Pack .mcplugin
         id: pack
         env:
-          PLUGIN_ID: ${{ [invalid URL] }}
+          PLUGIN_ID: ${{ steps.tag.outputs.id }}
           PLUGIN_VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
@@ -50,7 +50,7 @@ jobs:
 
       - name: Publish plugin Release
         env:
-          PLUGIN_ID: ${{ [invalid URL] }}
+          PLUGIN_ID: ${{ steps.tag.outputs.id }}
           PLUGIN_VERSION: ${{ steps.tag.outputs.version }}
           ASSET: ${{ steps.pack.outputs.file }}
         run: |
