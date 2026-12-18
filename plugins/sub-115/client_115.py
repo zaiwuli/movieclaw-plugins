@@ -241,6 +241,7 @@ class Client115:
         try:
             body = resp.json()
         except Exception as exc:
+            # 115 sometimes redirects to login HTML page when cookie is expired
             if "login" in str(resp.url).lower() or "passport" in str(resp.url).lower():
                 raise CookieExpiredError("115 Cookie 已失效（已跳转登录页）") from exc
             raise Cloud115Error(f"115 返回非 JSON 数据 (HTTP {resp.status_code})") from exc
@@ -345,6 +346,7 @@ class Client115:
                 write=True,
             )
             if not body.get("state"):
+                # Folder may already exist due to race; re-check once before failing
                 found_again = await self.find_file_by_path(cur_path, use_cache=False)
                 if found_again and found_again.id:
                     parent_cid = found_again.id
@@ -640,6 +642,7 @@ class Client115:
         root_folder = await self.find_file_by_path(staging_root)
         pid = root_folder.id if root_folder else ""
         res = await self._delete_fids([target.id], pid=pid)
+        # Purge deleted staging path and any cached children
         prefix = safe_path + "/"
         for k in [k for k in self._cid_cache if k == safe_path or k.startswith(prefix)]:
             self._cid_cache.pop(k, None)

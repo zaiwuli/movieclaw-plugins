@@ -2,11 +2,11 @@
 
 ## 0.1.0 (2026-12-18)
 
-- 从 `cd2-115-sub` 重构为独立插件 `115-sub`，完全移除 CloudDrive2（proto3/gRPC-Web、CD2 地址/Token、跨挂载检查）。
+- 从 `cd2-115-sub` 重构为独立插件 `sub-115`，完全移除 CloudDrive2（proto3/gRPC-Web、CD2 地址/Token、跨挂载检查）。
 - 新增纯 `httpx` 实现的 `client_115.py`：直连 115 Cookie WebAPI，支持路径↔CID 缓存、目录创建、递归扫描、分享转存、离线任务提交/轮询、批量改名、同名洗版覆盖移动与安全删除护栏。
 - 新增 115 Cookie 有效性检查机制：
   - `POST /settings/test-115` 手动检测 Cookie 与暂存目录状态；
   - 扫码确认后自动校验并更新 `cookie_status_v1`；
-  - 定时轮询 `poll_all` 前置预检，失效时立即熔断本轮轮询并去重推送 `115-sub.error` 通知；
+  - 定时轮询 `poll_all` 前置预检，失效时立即熔断本轮轮询并去重推送 `sub-115.error` 通知；
   - 运行中捕获 HTTP 401/403 或 `errno=99/990001` 实时标记失效；
   - 前端顶部状态条与设置页内联显示 Cookie 状态，失效时一键引导重新扫码。

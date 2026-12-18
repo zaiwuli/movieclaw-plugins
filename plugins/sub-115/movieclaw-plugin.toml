@@ -1,5 +1,5 @@
 [plugin]
-id = "115-sub"
+id = "sub-115"
 title = "115 云盘追更订阅"
 version = "0.1.0"
 entry = "sub_115"
@@ -26,19 +26,19 @@ operations = [
 network = true
 
 [[events]]
-name = "115-sub.landed"
+name = "sub-115.landed"
 title = "115 订阅新片已入库"
 
 [[events]]
-name = "115-sub.error"
+name = "sub-115.error"
 title = "115 订阅处理异常"
 
 [[events]]
-name = "115-sub.pending"
+name = "sub-115.pending"
 title = "115 投递待人工确认"
 
 [[notifications]]
-event = "115-sub.landed"
+event = "sub-115.landed"
 title = "《{title}》已入库"
 body = "{message}"
 audience = "admins"
@@ -47,7 +47,7 @@ default = true
 open = "plugin"
 
 [[notifications]]
-event = "115-sub.error"
+event = "sub-115.error"
 title = "《{title}》追更失败"
 body = "{reason}"
 audience = "admins"
@@ -56,7 +56,7 @@ default = true
 open = "plugin"
 
 [[notifications]]
-event = "115-sub.pending"
+event = "sub-115.pending"
 title = "《{title}》需要手动确认"
 body = "{reason}"
 audience = "admins"
