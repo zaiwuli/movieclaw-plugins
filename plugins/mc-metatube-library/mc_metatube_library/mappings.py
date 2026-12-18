@@ -232,6 +232,7 @@ class MappingClient:
         timeout: float = 20.0,
         force_refresh: bool = False,
         allow_network: bool = True,
+        http_client: Optional[httpx.AsyncClient] = None,
     ) -> Dict[str, str]:
         clean_url = str(url or "").strip()
         if not clean_url or not clean_url.startswith(("http://", "https://")):
@@ -285,12 +286,14 @@ class MappingClient:
             # 2. 网络拉取（支持 gzip 与 If-None-Match 304）
             headers = {
                 "Accept-Encoding": "gzip",
-                "User-Agent": "MovieClaw-MetaTube-Library/0.1.15",
+                "User-Agent": "MovieClaw-MetaTube-Library/0.1.16",
             }
             if meta_etag and meta_url == clean_url and not force_refresh:
                 headers["If-None-Match"] = meta_etag
 
-            client = self._http_client if (self._http_client is not None and not proxy) else None
+            client = http_client if http_client is not None else (
+                self._http_client if (self._http_client is not None and not proxy) else None
+            )
             owned = False
             if client is None:
                 kwargs: Dict[str, Any] = {"timeout": max(5.0, float(timeout)), "follow_redirects": True}
@@ -361,6 +364,7 @@ class MappingClient:
         timeout: float = 20.0,
         force_refresh: bool = False,
         allow_network: bool = True,
+        http_client: Optional[httpx.AsyncClient] = None,
     ) -> Dict[str, str]:
         return await self._get_mapping(
             "actor",
@@ -370,6 +374,7 @@ class MappingClient:
             timeout=timeout,
             force_refresh=force_refresh,
             allow_network=allow_network,
+            http_client=http_client,
         )
 
     async def get_genre_mapping(
@@ -381,6 +386,7 @@ class MappingClient:
         timeout: float = 20.0,
         force_refresh: bool = False,
         allow_network: bool = True,
+        http_client: Optional[httpx.AsyncClient] = None,
     ) -> Dict[str, str]:
         return await self._get_mapping(
             "genre",
@@ -390,4 +396,5 @@ class MappingClient:
             timeout=timeout,
             force_refresh=force_refresh,
             allow_network=allow_network,
+            http_client=http_client,
         )

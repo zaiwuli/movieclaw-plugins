@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.16 (2026-12-18)
+
+### 演员头像与远程表全面提速
+- **本地合并索引 + 按需懒缓存（方案 B）**：将本地缓存的 Gfriends `Filetree.json` 与女优别名归一表在内存中毫秒级合并为 `actor_key → Gfriends URL` 最终表；海报墙全程仅请求插件本地 `/actors/{actor_key}/avatar` 接口（不直连外链），浏览到未落盘演员时按需拉取裁切并缓存到本地，并发去重且兼容旧别名（如日文名）本地缓存免重下。
+- **MetaTube 头像兜底改为可选开关（默认关闭）**：新增 `metatube_avatar_fallback` 设置项（默认关闭），避免 Gfriends 未命中时串行探测 MetaTube 拖慢补拉；开启时探测上限也从 4 次收紧为 2 次。
+- **三张远程表统一非阻塞冷加载**：`gfriends.py` 补齐 `allow_network=False` 非阻塞本地缓存加载与 `asyncio.to_thread` JSON/索引构建，并与别名表、标签表一起在后台异步刷新热更新快照。
+- **全局代理连接池复用**：新增按代理地址复用的长驻 `httpx.AsyncClient` 连接池，封面图、背景图、头像、MetaTube 与三张远程表在配置代理时均可复用 Keep-Alive。
+- **刮削与批量补拉提速**：刮削新片阶段改为毫秒级查内存最终表回填 `actors[].thumb`（不再阻塞下载裁切头像）；批量补拉放宽下载并发、NFO 重写改为并发执行，并移除结束时多余的 `invalidate_wall_cache()`。
+
 ## v0.1.15 (2026-12-18)
 
 ### 默认远程词库调整

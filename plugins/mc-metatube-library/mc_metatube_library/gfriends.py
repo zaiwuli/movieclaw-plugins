@@ -201,10 +201,13 @@ class GfriendsClient:
                 pass
         if not raw_gz:
             return None
-        try:
-            raw_json = await asyncio.to_thread(gzip.decompress, raw_gz)
+        def _decompress_and_parse(data: bytes) -> Optional[Dict[str, Any]]:
+            raw_json = gzip.decompress(data)
             parsed = json.loads(raw_json.decode("utf-8"))
             return parsed if isinstance(parsed, dict) else None
+
+        try:
+            return await asyncio.to_thread(_decompress_and_parse, raw_gz)
         except Exception:
             return None
 
@@ -229,6 +232,8 @@ class GfriendsClient:
         proxy: str = "",
         timeout: float = 20.0,
         force_refresh: bool = False,
+        allow_network: bool = True,
+        http_client: Optional[httpx.AsyncClient] = None,
     ) -> Optional[GfriendsIndex]:
         norm_base = normalize_base_url(base_url)
         if not norm_base:
@@ -239,7 +244,7 @@ class GfriendsClient:
             not force_refresh
             and self._index is not None
             and self._index_base_url == norm_base
-            and (now - self._loaded_at) < GFRIENDS_TTL_SECONDS
+            and (not allow_network or (now - self._loaded_at) < GFRIENDS_TTL_SECONDS)
         ):
             return self._index
 
@@ -249,7 +254,7 @@ class GfriendsClient:
                 not force_refresh
                 and self._index is not None
                 and self._index_base_url == norm_base
-                and (now - self._loaded_at) < GFRIENDS_TTL_SECONDS
+                and (not allow_network or (now - self._loaded_at) < GFRIENDS_TTL_SECONDS)
             ):
                 return self._index
 
@@ -258,25 +263,31 @@ class GfriendsClient:
             meta_fetched_at = int(meta.get("fetched_at") or 0)
             meta_etag = str(meta.get("etag") or "")
 
-            # 1. 优先命中 24h TTL 内的本地 PLUGIN_FILES gzip 缓存
-            if not force_refresh and meta_base == norm_base and (now - meta_fetched_at) < GFRIENDS_TTL_SECONDS:
+            # 1. 优先命中本地 PLUGIN_FILES gzip 缓存（非阻塞模式允许先用过期缓存，不阻断启动）
+            if not force_refresh and meta_base == norm_base and (
+                not allow_network or (now - meta_fetched_at) < GFRIENDS_TTL_SECONDS
+            ):
                 cached_tree = await self._read_cache_tree()
                 if cached_tree is not None:
-                    self._index = GfriendsIndex.from_filetree(cached_tree, norm_base)
+                    self._index = await asyncio.to_thread(GfriendsIndex.from_filetree, cached_tree, norm_base)
                     self._index_base_url = norm_base
-                    self._loaded_at = now
+                    self._loaded_at = float(meta_fetched_at or now)
                     return self._index
+            if not allow_network:
+                return None
 
             # 2. 网络拉取 Filetree.json（带 gzip 与 If-None-Match）
             headers = {
                 "Accept-Encoding": "gzip",
-                "User-Agent": "MovieClaw-MetaTube-Library/0.1.13",
+                "User-Agent": "MovieClaw-MetaTube-Library/0.1.16",
             }
             if meta_etag and meta_base == norm_base and not force_refresh:
                 headers["If-None-Match"] = meta_etag
 
             url = f"{norm_base}Filetree.json"
-            client = self._http_client if (self._http_client is not None and not proxy) else None
+            client = http_client if http_client is not None else (
+                self._http_client if (self._http_client is not None and not proxy) else None
+            )
             owned = False
             if client is None:
                 kwargs: Dict[str, Any] = {"timeout": max(5.0, float(timeout)), "follow_redirects": True}
@@ -290,7 +301,7 @@ class GfriendsClient:
                 if resp.status_code == 304:
                     cached_tree = await self._read_cache_tree()
                     if cached_tree is not None:
-                        self._index = GfriendsIndex.from_filetree(cached_tree, norm_base)
+                        self._index = await asyncio.to_thread(GfriendsIndex.from_filetree, cached_tree, norm_base)
                         self._index_base_url = norm_base
                         self._loaded_at = now
                         await self._storage.save_gfriends_meta(
@@ -304,9 +315,15 @@ class GfriendsClient:
                         return self._index
                 elif resp.status_code == 200:
                     raw_bytes = resp.content
-                    parsed = json.loads(raw_bytes.decode("utf-8"))
-                    if isinstance(parsed, dict):
-                        idx = GfriendsIndex.from_filetree(parsed, norm_base)
+
+                    def _parse_and_build(data: bytes) -> Optional[GfriendsIndex]:
+                        parsed = json.loads(data.decode("utf-8"))
+                        if not isinstance(parsed, dict):
+                            return None
+                        return GfriendsIndex.from_filetree(parsed, norm_base)
+
+                    idx = await asyncio.to_thread(_parse_and_build, raw_bytes)
+                    if idx is not None:
                         try:
                             await self._write_cache_bytes(raw_bytes)
                         except (PermissionError, OSError, ValueError):
@@ -332,7 +349,7 @@ class GfriendsClient:
             # 3. 网络不可达时优雅回退至过期本地缓存
             stale_tree = await self._read_cache_tree()
             if stale_tree is not None:
-                self._index = GfriendsIndex.from_filetree(stale_tree, norm_base)
+                self._index = await asyncio.to_thread(GfriendsIndex.from_filetree, stale_tree, norm_base)
                 self._index_base_url = norm_base
                 self._loaded_at = now
                 return self._index

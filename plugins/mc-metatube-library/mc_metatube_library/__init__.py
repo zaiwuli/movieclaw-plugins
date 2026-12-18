@@ -1,4 +1,4 @@
-"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.1.14).
+"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.1.13).
 
 注意：入口模块挂载 FastAPI 路由，按 MovieClaw 规范不使用延迟类型注解，
 确保进程外运行时端点参数与返回值类型可直接解析。
@@ -43,6 +43,7 @@ class SettingsPatchBody(BaseModel):
     fallback_search: Optional[bool] = None
     gfriends_enabled: Optional[bool] = None
     gfriends_base_url: Optional[str] = None
+    metatube_avatar_fallback: Optional[bool] = None
     mapping_lang: Optional[str] = None
     mapping_apply_nfo: Optional[bool] = None
     actor_mapping_enabled: Optional[bool] = None
@@ -317,11 +318,11 @@ def build_router(engine: MetaTubeEngine) -> APIRouter:
             headers={"Cache-Control": "public, max-age=31536000, immutable"},
         )
 
-    @router.get("/actors/{actor_key}/avatar", operation_id=f"plugins.{PLUGIN_ID}.actors.avatar", summary="读取插件私有缓存的演员圆形头像 JPEG")
+    @router.get("/actors/{actor_key}/avatar", operation_id=f"plugins.{PLUGIN_ID}.actors.avatar", summary="读取插件私有缓存的演员圆形头像 JPEG（未缓存时按本地索引懒加载落盘）")
     async def get_actor_avatar(actor_key: str) -> Response:
         if not re.fullmatch(r"[A-Za-z0-9_-]{6,64}", actor_key or ""):
             raise HTTPException(400, "非法的 actor_key")
-        data = await engine.image_cache.read_avatar(actor_key)
+        data = await engine.get_or_fetch_actor_avatar(actor_key)
         if not data:
             raise HTTPException(404, "演员头像缓存不存在")
         return Response(
