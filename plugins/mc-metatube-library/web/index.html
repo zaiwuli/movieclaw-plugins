@@ -1303,8 +1303,9 @@
             </div>
             <input type="url" id="cfgGfriendsUrl" aria-label="Gfriends 头像镜像地址" oninput="syncSourcePresetUi('cfgGfriendsUrl')" placeholder="https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/">
             <div class="source-card-foot">
-              <button type="button" class="btn sm" id="syncAvatarsBtn" onclick="syncActorAvatars(this)" title="从 Gfriends 头像库与 MetaTube 后台异步补拉缺失演员头像">补拉演员头像</button>
-              <span id="avatarSyncHint" class="tnum" style="font-size:12px;color:var(--text-muted);">已刮作品可一键后台补齐演员头像并同步写入 NFO</span>
+              <label class="switch-row" style="font-size:12px;color:var(--text-muted);"><input type="checkbox" id="cfgMetatubeAvatarFallback"> Gfriends 未命中时回退 MetaTube（默认关）</label>
+              <button type="button" class="btn sm" id="syncAvatarsBtn" onclick="syncActorAvatars(this)" title="按本地 Gfriends 索引批量预缓存头像并同步写入 NFO">补拉演员头像</button>
+              <span id="avatarSyncHint" class="tnum" style="font-size:12px;color:var(--text-muted);">海报墙已支持按需本地缓存；此处用于批量预缓存并同步 NFO</span>
             </div>
           </div>
 
@@ -2729,6 +2730,7 @@ function renderSettings() {
   document.getElementById('cfgFallback').checked = s.fallback_search !== false;
   document.getElementById('cfgDefaultBlur').checked = s.default_blur_cover !== false;
   document.getElementById('cfgGfriendsEnabled').checked = s.gfriends_enabled !== false;
+  document.getElementById('cfgMetatubeAvatarFallback').checked = Boolean(s.metatube_avatar_fallback);
   document.getElementById('cfgActorMappingEnabled').checked = s.actor_mapping_enabled !== false;
   document.getElementById('cfgGenreMappingEnabled').checked = s.genre_mapping_enabled !== false;
   document.getElementById('cfgMappingApplyNfo').checked = s.mapping_apply_nfo !== false;
@@ -2783,6 +2785,7 @@ async function saveSettings(btn) {
     fallback_search: document.getElementById('cfgFallback').checked,
     default_blur_cover: document.getElementById('cfgDefaultBlur').checked,
     gfriends_enabled: document.getElementById('cfgGfriendsEnabled').checked,
+    metatube_avatar_fallback: document.getElementById('cfgMetatubeAvatarFallback').checked,
     mapping_lang: document.getElementById('cfgMappingLang').value,
     mapping_apply_nfo: document.getElementById('cfgMappingApplyNfo').checked,
     actor_mapping_enabled: document.getElementById('cfgActorMappingEnabled').checked,
