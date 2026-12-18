@@ -1,0 +1,2438 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>115 云盘追更</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: transparent;
+    --surface: var(--mc-glass-fill, rgba(20,22,28,.46));
+    --surface-2: var(--mc-glass-fill-hover, rgba(36,40,50,.62));
+    --glass: var(--mc-glass-fill, rgba(20,22,28,.62));
+    --panel: var(--mc-surface-raised, rgba(19,22,31,.82));
+    --ring: var(--mc-line, rgba(255,255,255,.11));
+    --ring-hi: var(--mc-line-strong, rgba(255,255,255,.24));
+    --border: var(--ring);
+    --border-strong: var(--ring-hi);
+    --text: var(--mc-text, #f3f5f8);
+    --text-muted: var(--mc-text-muted, rgba(243,245,248,.70));
+    --text-faint: var(--mc-text-faint, rgba(243,245,248,.48));
+    --poster-bg: var(--mc-surface-inset, rgba(255,255,255,.06));
+    --accent: #3b82f6;
+    --accent-solid: #2563eb;
+    --accent-hover: #1d4ed8;
+    --ok: var(--mc-ok, #22c55e);
+    --warn: var(--mc-warn, #f59e0b);
+    --err: var(--mc-danger, #ef4444);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: transparent;
+    color: var(--text);
+    font: 14px/1.5 var(--mc-font, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .page {
+    width: 100%;
+    padding: 24px 28px 96px;
+  }
+
+  /* Official Subscriptions Header */
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+  .page-head .summary {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .seg button {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    padding: 6px 14px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: var(--accent-solid); color: #fff; box-shadow: 0 2px 10px rgba(37,99,235,.38); }
+
+  button.btn {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--ring);
+    border-radius: 9px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  button.btn:hover { background: rgba(255,255,255,.12); border-color: var(--ring-hi); }
+  button.btn.primary { background: var(--accent-solid); border-color: #3b82f6; color: #fff; box-shadow: 0 2px 10px rgba(37,99,235,.32); }
+  button.btn.primary:hover { background: var(--accent-hover); border-color: #60a5fa; }
+  button.btn.danger { background: rgba(239,68,68,.18); border-color: rgba(239,68,68,.35); color: #fecaca; }
+
+  .banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(245,158,11,.1);
+    border: 1px solid rgba(245,158,11,.3);
+    color: #fcd34d;
+    padding: 11px 16px;
+    border-radius: 12px;
+    margin-bottom: 22px;
+    font-size: 13px;
+  }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* Official Wall Sections */
+  .wall-sections { display: flex; flex-direction: column; gap: 32px; }
+  .wall-sec h3 {
+    margin: 0 0 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .wall-sec h3 .sec-title { font-size: 20px; font-weight: 700; color: var(--text); }
+  .wall-sec h3 .sec-count { font-size: 13px; color: var(--text-faint); }
+
+  /* Exact Official SubsHomePosterCard Grid & Card */
+  .wall-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 24px 16px;
+  }
+  .poster-card {
+    display: block;
+    cursor: pointer;
+    position: relative;
+    outline: none;
+  }
+  .poster-frame {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--poster-bg);
+    box-shadow: 0 6px 14px rgba(0,0,0,.4), inset 0 0 0 1px var(--ring);
+    transition: transform .25s ease, box-shadow .25s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-faint);
+    font-size: 12px;
+    text-align: center;
+    padding: 8px;
+  }
+  .poster-card:hover .poster-frame {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.25);
+  }
+  .poster-card:active .poster-frame { transform: scale(.97); }
+  /* Inline Subscription Detail & Edit Panel (Zero Modal) */
+  .sub-detail-panel {
+    display: none;
+    margin-bottom: 22px;
+    padding: 18px 20px;
+    border-radius: 14px;
+    background: var(--glass);
+    border: 1px solid var(--border-strong);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 12px 32px rgba(0,0,0,.35);
+  }
+  .sub-detail-panel.show { display: block; }
+  .sub-detail-top {
+    display: grid;
+    grid-template-columns: 112px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 640px) {
+    .sub-detail-top { grid-template-columns: 1fr; }
+    .sub-detail-poster { max-width: 120px; }
+  }
+  .sub-detail-poster {
+    width: 112px;
+    aspect-ratio: 2 / 3;
+    border-radius: 10px;
+    overflow: hidden;
+    background: rgba(255,255,255,.06);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-faint);
+    font-size: 12px;
+    text-align: center;
+  }
+  .sub-detail-poster img { width: 100%; height: 100%; object-fit: cover; }
+  .sub-detail-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .sub-detail-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sub-detail-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+  .sub-detail-err {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(239,68,68,.14);
+    border: 1px solid rgba(239,68,68,.38);
+    color: #fca5a5;
+    font-size: 12px;
+    word-break: break-all;
+  }
+  .sub-detail-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px 12px;
+    margin-top: 10px;
+  }
+  .sub-detail-field { display: flex; flex-direction: column; gap: 4px; }
+  .sub-detail-field.full { grid-column: 1 / -1; }
+  .sub-detail-field label { font-size: 11px; color: var(--text-muted); }
+  .sub-detail-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .sub-ch-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,.04);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .sub-ch-chip:hover { border-color: var(--border-strong); color: var(--text); }
+  .sub-ch-chip.active {
+    background: rgba(37,99,235,.26);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .sub-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .poster-card.selected .poster-frame {
+    box-shadow: 0 0 0 2px var(--accent), 0 10px 24px rgba(59,130,246,.32);
+  }
+  .poster-frame img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  /* Official frosted status chip at top-left (7px) */
+  .chip-wrap {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    right: 7px;
+    display: flex;
+    pointer-events: none;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(11,13,18,.72);
+    backdrop-filter: blur(8px);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+    font-size: 11px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chip .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--accent); }
+  .chip.done .dot { background: var(--ok); }
+  .chip.err .dot { background: var(--err); }
+  .chip.pick-ok { background: var(--accent); margin-left: auto; }
+
+  /* Subtle hover actions on poster bottom */
+  .hover-bar {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 26px 8px 8px;
+    background: linear-gradient(to top, rgba(11,13,18,.92) 45%, transparent);
+    display: flex;
+    gap: 6px;
+    opacity: 0;
+    transition: opacity .18s ease;
+  }
+  .poster-card:hover .hover-bar { opacity: 1; }
+  .hover-bar button { flex: 1; padding: 5px 6px; font-size: 11px; border-radius: 7px; }
+
+  /* Exact 3-line official text hierarchy below poster */
+  .card-title {
+    margin: 8px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-meta {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-flow {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card-err {
+    margin: 2px 0 0;
+    font-size: 11px;
+    color: #fca5a5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Inline Search & Paste-Link Bar (No Modal) */
+  .search-bar-card {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 24px;
+  }
+  .mode-row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .pill {
+    background: transparent;
+    border: 1px solid var(--ring);
+    color: var(--text-muted);
+    border-radius: 999px;
+    padding: 5px 13px;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .pill.active { background: rgba(37,99,235,.30); border-color: #60a5fa; color: #eff6ff; font-weight: 600; }
+  .search-inputs { display: flex; gap: 10px; flex-wrap: wrap; }
+  .search-inputs input[type="search"] { flex: 1; min-width: 220px; }
+  .link-fields {
+    display: none;
+    grid-template-columns: 2fr 1fr 1.3fr;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--ring);
+  }
+  .link-fields.show { display: grid; }
+
+  /* Inline Resource Search Results (PanSou + TG, zero popup) */
+  .res-search-box {
+    display: none;
+    margin-bottom: 18px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--ring);
+  }
+  .res-search-box.show { display: block; }
+  .res-search-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .res-search-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .res-search-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  .res-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--ring);
+    font-size: 12.5px;
+  }
+  .res-row:hover { border-color: var(--ring-hi); background: rgba(255,255,255,.07); }
+  .res-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .res-src-badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(37,99,235,.22);
+    color: #93c5fd;
+    white-space: nowrap;
+  }
+  .res-src-badge.tg { background: rgba(16,185,129,.20); color: #6ee7b7; }
+  .add-sec-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin: 4px 0 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Inline Selection Bar (zero fixed popup / zero modal) */
+  .dock {
+    position: static;
+    margin: 0 0 18px;
+    background: var(--glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--accent);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.32);
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .dock.show { display: flex; }
+  .dock-left { display: flex; align-items: center; gap: 10px; }
+  .dock-left img { width: 34px; height: 50px; border-radius: 6px; object-fit: cover; }
+  .dock-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dock-extra {
+    width: 100%;
+    padding-top: 10px;
+    margin-top: 4px;
+    border-top: 1px solid var(--ring);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .match-list { display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto; }
+  .match-opt {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(255,255,255,.04); border: 1px solid var(--ring);
+    border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 12.5px;
+  }
+  .match-opt.sel { border-color: #60a5fa; background: rgba(37,99,235,.28); }
+  .ch-chips { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; align-items: center; padding-bottom: 2px; }
+  .ch-chip { flex-shrink: 0; }
+  .ch-chip {
+    border: 1px solid var(--ring); background: rgba(255,255,255,.04); color: var(--text-muted);
+    border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+  }
+  .ch-chip.on { border-color: #60a5fa; background: rgba(37,99,235,.30); color: #eff6ff; font-weight: 600; }
+  .dock-right select, .dock-right input { width: auto; padding: 6px 10px; font-size: 13px; }
+
+  /* Full-page Settings */
+  .cfg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; }
+  .cfg-card {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .cfg-card h2 { margin: 0 0 4px; font-size: 16px; }
+  .cfg-card .hint { margin: 0 0 14px; font-size: 12px; color: var(--text-muted); }
+  label { display: block; font-size: 12px; color: var(--text-muted); margin: 11px 0 4px; }
+  input, select, textarea {
+    width: 100%;
+    background: rgba(0,0,0,.35);
+    color: var(--text);
+    border: 1px solid var(--ring);
+    border-radius: 9px;
+    padding: 8px 11px;
+    font: inherit;
+    outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .empty {
+    padding: 56px 20px;
+    text-align: center;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px dashed var(--ring);
+    border-radius: 14px;
+  }
+  .seg, .btn, .banner, .search-bar-card, .cfg-card, .dock, .toast {
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .tg-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .tg-acc {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 14px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    overflow: hidden;
+    transition: border-color .15s;
+  }
+  .tg-acc:hover { border-color: var(--ring-hi); }
+  .tg-acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 16px;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+    font-size: 14px;
+  }
+  .tg-acc-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .tg-acc-ico {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    border-radius: 999px;
+    background: rgba(59,130,246,.2);
+    border: 1px solid rgba(96,165,250,.32);
+    color: #93c5fd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .tg-acc-name {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tg-acc-count {
+    font-size: 12.5px;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+  .tg-acc-arrow {
+    color: var(--text-faint);
+    font-size: 12px;
+    transition: transform .18s;
+  }
+  .tg-acc.open .tg-acc-arrow { transform: rotate(180deg); }
+  .tg-acc-body {
+    display: none;
+    padding: 2px 14px 14px;
+    border-top: 1px solid var(--ring);
+  }
+  .tg-acc.open .tg-acc-body { display: block; padding-top: 14px; }
+  .tg-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+  }
+  .tg-card {
+    display: flex;
+    gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: 14px;
+    padding: 13px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: border-color .15s, background .15s, transform .15s;
+  }
+  .tg-card:hover { border-color: var(--ring-hi); background: var(--surface-2); transform: translateY(-1px); }
+  .tg-cover {
+    position: relative;
+    width: 98px;
+    min-width: 98px;
+    aspect-ratio: 2 / 3;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--poster-bg);
+    border: 1px solid var(--ring);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-faint);
+    font-size: 11px;
+    text-align: center;
+    padding: 6px;
+  }
+  .tg-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tg-cover-ph { opacity: .65; line-height: 1.3; word-break: break-all; }
+  .tg-body {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tg-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.38;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .tg-sub {
+    font-size: 12px;
+    color: var(--text-faint);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+  }
+  .tg-url {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 4px;
+    opacity: .78;
+  }
+  .tg-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 7px;
+    margin-top: 4px;
+  }
+  .tg-actions .btn {
+    padding: 5px 11px;
+    font-size: 12px;
+    border-radius: 999px;
+  }
+  .tg-badge { background: rgba(37,99,235,.30); color: #dbeafe; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .badge-anime { background: rgba(14,165,233,.28); color: #bae6fd; border: 1px solid rgba(56,189,248,.42); }
+  .badge-warn { background: rgba(245,158,11,.22); color: #fde68a; border: 1px solid rgba(245,158,11,.42); }
+  .badge-ok { background: rgba(34,197,94,.20); color: #bbf7d0; border: 1px solid rgba(34,197,94,.42); }
+  .badge-err { background: rgba(239,68,68,.20); color: #fecaca; border: 1px solid rgba(239,68,68,.42); }
+
+  /* Route & Destination Preview Strip (inline, zero modal) */
+  .route-preview {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: rgba(15,23,42,.42);
+    border: 1px solid var(--ring);
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .route-preview.warn { border-color: rgba(245,158,11,.48); background: rgba(245,158,11,.08); }
+  .route-preview.err { border-color: rgba(239,68,68,.55); background: rgba(239,68,68,.10); }
+  .route-preview-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .route-path { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; color: #dbeafe; word-break: break-all; }
+  .route-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+
+  /* Inline Pending Confirmation Inbox (Scheme A, zero modal) */
+  .inbox-panel {
+    display: none;
+    margin-bottom: 22px;
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: var(--glass);
+    border: 1px solid rgba(245,158,11,.45);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .inbox-panel.show { display: block; }
+  .inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .inbox-list { display: flex; flex-direction: column; gap: 12px; }
+  .inbox-item {
+    padding: 12px 14px;
+    border-radius: 11px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--ring);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .inbox-cands { display: flex; gap: 8px; flex-wrap: wrap; }
+  .inbox-cand {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 9px; font-size: 12px; cursor: pointer;
+    background: rgba(255,255,255,.05); border: 1px solid var(--ring); color: var(--text);
+  }
+  .inbox-cand.sel, .inbox-cand.active { border-color: #60a5fa; background: rgba(37,99,235,.32); color: #fff; }
+  .inbox-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .inbox-controls input, .inbox-controls select { width: auto; padding: 5px 9px; font-size: 12.5px; }
+
+  .badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .route-warn { margin-top: 5px; font-size: 11.5px; color: #fca5a5; }
+  .toggle-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 8px; font-size: 12.5px; color: var(--text-muted); }
+  .toggle-item { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin: 0; color: var(--text); font-size: 12.5px; }
+  .toggle-item input[type="checkbox"] { width: auto; accent-color: var(--accent-solid); margin: 0; }
+  .diag-strip {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-top: 8px; padding: 7px 10px; border-radius: 8px;
+    background: rgba(255,255,255,.04); border: 1px solid var(--ring);
+    font-size: 11.5px; color: var(--text-muted);
+  }
+  .diag-chip {
+    padding: 1px 7px; border-radius: 6px;
+    background: rgba(255,255,255,.06); border: 1px solid var(--ring);
+    color: var(--text-muted); font-size: 11px;
+  }
+
+  /* Inline sticky toast (no fixed positioning) */
+  .toast {
+    position: sticky; top: 12px; z-index: 40;
+    margin: 0 0 14px auto; width: fit-content; max-width: min(560px, 100%);
+    background: var(--panel); border: 1px solid var(--accent);
+    color: var(--text); padding: 9px 15px; border-radius: 10px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45); display: none; font-size: 13px;
+  }
+  @media (max-width: 768px) {
+    .page { padding: 16px 16px 96px; }
+    .page-head h1 { font-size: 21px; }
+    .wall-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 20px 12px; }
+    .link-fields { grid-template-columns: 1fr; }
+    .cfg-grid { grid-template-columns: 1fr; }
+    .tg-list { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>115 云盘追更</h1>
+      <p class="summary tnum" id="pollInfo">加载中...</p>
+    </div>
+    <div class="head-actions">
+      <div class="seg">
+        <button id="navSubs" class="active" onclick="showView('subs')">我的订阅</button>
+        <button id="navAdd" onclick="showView('add')">搜片 / 链接订阅</button>
+        <button id="navTg" onclick="showView('tg')">TG 资源</button>
+        <button id="navCfg" onclick="showView('cfg')">设置</button>
+      </div>
+      <button class="btn" onclick="runPoll()">立即轮询</button>
+    </div>
+  </header>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="banner" id="cfgBanner">
+    <span id="cfgBannerText">尚未配置 115 Cookie，扫码登录或粘贴 Cookie 后即可自动转存归档。</span>
+    <button class="btn primary" id="cfgBannerBtn" onclick="showView('cfg')">去配置</button>
+  </div>
+
+  <!-- 我的订阅（复刻官方剧集/电影/已完成分段海报墙 + 内联待确认收件箱） -->
+  <section id="viewSubs" class="view active">
+    <div id="inboxPanel" class="inbox-panel"></div>
+    <div id="subDetailPanel" class="sub-detail-panel"></div>
+    <div id="wallRoot" class="wall-sections"></div>
+  </section>
+
+  <!-- 搜片 / 粘贴链接（无弹窗，同款海报墙 + 底部确认条） -->
+  <section id="viewAdd" class="view">
+    <div class="search-bar-card">
+      <div class="mode-row">
+        <button id="pillSearch" class="pill active" onclick="setAddMode('search')">搜片自动追更（PanSou + TG）</button>
+        <button id="pillLink" class="pill" onclick="setAddMode('link')">粘贴 115 分享 / 磁力 / 电驴</button>
+      </div>
+      <div class="search-inputs">
+        <input type="search" id="qInput" placeholder="输入片名搜索 TMDB（如：钢铁侠、庆余年）..." onkeydown="if(event.key==='Enter')searchTmdb()">
+        <select id="kindFilter" style="width:116px">
+          <option value="">全部类型</option>
+          <option value="tv">剧集</option>
+          <option value="movie">电影</option>
+        </select>
+        <button class="btn primary" onclick="searchTmdb()">搜索</button>
+      </div>
+      <div id="linkFields" class="link-fields">
+        <input id="shareUrl" placeholder="115 分享链接 / magnet:? / ed2k://">
+        <input id="sharePwd" placeholder="提取码（链接已带可留空）">
+        <select id="linkMode">
+          <option value="share_watch">持续追更该分享链接（增量）</option>
+          <option value="oneshot">仅转存一次</option>
+        </select>
+      </div>
+    </div>
+    <div id="resSearchBox" class="res-search-box"></div>
+    <div id="dock" class="dock">
+  <div class="dock-left">
+    <img id="dockPoster" alt="" style="display:none">
+    <div>
+      <div id="dockTitle" style="font-weight:600;font-size:13.5px"></div>
+      <div id="dockSub" style="font-size:12px;color:var(--text-muted)"></div>
+    </div>
+  </div>
+  <div class="dock-right">
+    <select id="libSelect" onchange="refreshDockRoutePreview()"></select>
+    <input id="seasonNum" type="number" value="1" min="1" max="99" style="width:72px" title="季号" placeholder="季" onchange="refreshDockRoutePreview()">
+    <input id="totalEps" type="number" min="1" style="width:88px" title="总集数" placeholder="总集数">
+    <button class="btn" onclick="clearPick()">取消</button>
+    <button class="btn primary" id="dockSubmitBtn" onclick="submitSub()">加入追更</button>
+  </div>
+  <div id="dockRoutePreview" class="route-preview" style="display:none"></div>
+  <div id="dockToggles" class="toggle-row" style="width:100%">
+    <label class="toggle-item" id="dockMultiSeasonWrap"><input type="checkbox" id="dockMultiSeason"><span>多季自动分目录（默认仅收当前季）</span></label>
+    <label class="toggle-item"><input type="checkbox" id="dockBestVersion"><span>开启洗版替换（默认关闭）</span></label>
+  </div>
+  <div id="dockExtra" class="dock-extra"></div>
+</div>
+    <div id="tmdbSecTitle" class="add-sec-title" style="display:none">TMDB 匹配海报（点选确认作品，无弹窗直接配置）</div>
+        <div id="tmdbGrid" class="wall-grid">
+      <div class="empty" style="grid-column:1/-1">输入片名回车，在下方点击海报即可加入 115 追更。</div>
+    </div>
+  </section>
+
+  <!-- TG 频道聚合资源（按频道折叠面板 + 展开横向海报卡片墙） -->
+  <section id="viewTg" class="view">
+    <div class="search-bar-card">
+      <div class="search-inputs">
+        <input type="search" id="tgFilter" placeholder="搜索关键词请输入完整的影视名称（回车查频道全历史）..." oninput="loadTgCache(false)" onkeydown="if(event.key==='Enter')loadTgCache(true)">
+        <select id="tgChSelect" style="width:190px" onchange="selectTgChannel(this.value)">
+          <option value="">所有频道</option>
+        </select>
+        <button class="btn" onclick="loadTgCache(true)">搜频道历史</button>
+        <button class="btn primary" onclick="syncTgNow()">立即同步</button>
+      </div>
+      <div id="tgMeta" class="summary tnum" style="margin-top:9px">尚未同步 TG 频道</div>
+    </div>
+    <div id="tgList" class="tg-groups"></div>
+  </section>
+
+  <!-- 全页设置（无弹窗） -->
+  <section id="viewCfg" class="view">
+    <div class="cfg-grid">
+      <div class="cfg-card">
+        <h2>115 账号（Cookie）与路径设置</h2>
+        <p class="hint">纯 115 Cookie 直连操作，零 CloudDrive2 依赖与本地挂载；轮询前会自动巡检 Cookie 有效性。</p>
+        <div id="cookieStatusRow" style="margin:8px 0 4px;padding:8px 11px;border-radius:10px;background:var(--poster-bg);border:1px solid var(--ring);font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span id="cookieStatusText">尚未检测 Cookie 状态</span>
+          <button type="button" class="btn" style="padding:3px 10px;font-size:12px" onclick="test115()">立即检测 Cookie</button>
+        </div>
+        <label>115 Cookie（主鉴权，加密保存）</label>
+        <input id="sCookie115" type="password" placeholder="UID=...; CID=...; SEID=...（显示 *** 表示已保存）">
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+          <select id="sQrApp" style="width:155px">
+            <option value="wechatmini">微信小程序端</option>
+            <option value="alipaymini">支付宝小程序端</option>
+            <option value="tv">115 电视端</option>
+            <option value="web">115 网页端</option>
+            <option value="qandroid">115 安卓轻端</option>
+            <option value="harmony">115 鸿蒙端</option>
+          </select>
+          <button type="button" class="btn" onclick="start115Qr()">115 扫码登录</button>
+          <span style="font-size:12px;color:var(--text-faint)">选一个其他工具没用的端，避免互相顶掉线</span>
+        </div>
+        <div id="qrBox" style="display:none;margin-top:10px;padding:12px;border-radius:12px;background:var(--poster-bg);border:1px solid var(--ring);align-items:center;gap:14px">
+          <img id="qrImg" alt="115登录二维码" style="width:148px;height:148px;border-radius:10px;background:#fff;padding:6px">
+          <div style="min-width:0;flex:1">
+            <div id="qrStatus" style="font-size:13px;font-weight:600;color:var(--text)">正在获取二维码...</div>
+            <div style="font-size:12px;color:var(--text-faint);margin-top:4px">打开手机 115 App 扫一扫确认后，Cookie 会自动加密保存并验证有效性。</div>
+            <button type="button" class="btn" style="margin-top:8px;padding:4px 10px;font-size:12px" onclick="stop115Qr()">关闭二维码</button>
+          </div>
+        </div>
+        <label>115 网盘暂存目录（独立目录，严禁填媒体库目录本身）</label>
+        <input id="sStaging" placeholder="/_mc_staging">
+        <label>MovieClaw → 115 路径前缀映射（可选，留空直连；每行一条：MovieClaw 前缀=115 前缀）</label>
+        <textarea id="sRootMap" rows="3" placeholder="/115open=&#10;/mnt/115/媒体库=/媒体库"></textarea>
+      </div>
+      <div class="cfg-card">
+        <h2>片源配置（PanSou + Telegram 公开频道）</h2>
+        <p class="hint">第三方插件无法读取 MovieClaw 系统代理，国内网络访问 TG 请在下方单独填写 TG 独立代理。</p>
+        <label>PanSou 服务地址（可选）</label>
+        <input id="sPansouUrl" placeholder="http://127.0.0.1:8888">
+        <div class="row2">
+          <div><label>PanSou 账号</label><input id="sPansouUser" placeholder="无鉴权留空"></div>
+          <div><label>PanSou 密码</label><input id="sPansouPass" type="password" placeholder="无鉴权留空"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:11px 0 4px">
+          <label style="margin:0">Telegram 公开频道（每行写 <code>用户名</code> 或 <code>用户名=自定义中文名</code>）</label>
+          <button type="button" class="btn" style="padding:3px 9px;font-size:11.5px" onclick="fillDefaultTg()">填入默认 5 个频道</button>
+        </div>
+        <textarea id="sTg" rows="5" placeholder="GWEB115Push&#10;dianying4k=4K影视屋"></textarea>
+        <div id="tgMetaCfgHint" style="font-size:11.5px;color:var(--text-faint);margin-top:4px">未手动备注的频道会在同步时自动抓取中文名（失败自动降级显示 @用户名，绝不覆盖手动备注）。</div>
+        <label>TG 独立代理地址（国内网络请填写，如 http://127.0.0.1:7890）</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input id="sTgProxy" placeholder="http://127.0.0.1:7890" style="flex:1">
+          <button type="button" class="btn" onclick="testTgProxy()">测试 TG 连通</button>
+        </div>
+      </div>
+      <div class="cfg-card" style="grid-column: 1 / -1">
+        <h2>追更策略、风控限流与可选洗版</h2>
+        <p class="hint">默认仅补缺集且关闭洗版；所有规则均使用纯 Python 实现，零外部依赖。</p>
+        <div class="row2">
+          <div>
+            <label>单次检查最大转存文件配额（防 115 风控）</label>
+            <input id="sMaxTransfer" type="number" min="1" max="100" value="10">
+          </div>
+          <div>
+            <label>同分洗版最小体积增量阈值（MB）</label>
+            <input id="sUpgradeThreshold" type="number" min="0" max="50000" value="300">
+          </div>
+        </div>
+        <div class="row2">
+          <div>
+            <label>全局分辨率偏好（可选，加分优先）</label>
+            <select id="sPreferRes">
+              <option value="">不限</option>
+              <option value="4K">4K / 2160P</option>
+              <option value="1080P">1080P</option>
+            </select>
+          </div>
+          <div>
+            <label>全局片源偏好（可选，加分优先）</label>
+            <select id="sPreferSrc">
+              <option value="">不限</option>
+              <option value="REMUX">REMUX</option>
+              <option value="BluRay">BluRay</option>
+              <option value="WEB-DL">WEB-DL</option>
+            </select>
+          </div>
+        </div>
+        <div class="toggle-row" style="margin-top:12px">
+          <label class="toggle-item"><input type="checkbox" id="sDefaultBestVer"><span>新建订阅默认开启洗版（默认关闭）</span></label>
+          <label class="toggle-item"><input type="checkbox" id="sPreferChs"><span>优先选择中文字幕资源</span></label>
+          <label class="toggle-item"><input type="checkbox" id="sFilterSpecials" checked><span>默认过滤 S00 / OVA / SP 特别篇</span></label>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:18px;flex-wrap:wrap">
+      <button class="btn primary" onclick="saveSettings()">保存设置</button>
+      <button class="btn" onclick="test115()">保存并检测 115 Cookie</button>
+    </div>
+  </section>
+</div>
+
+<script>
+const BASE = "/api/v1/plugins/sub-115";
+let state = {
+  subscriptions: [],
+  libraries: [],
+  pending_inbox: [],
+  tg_channels: [],
+  tg_channel_aliases: {},
+  tg_channel_meta: {},
+  default_best_version: false,
+  filter_specials: true,
+  poll_interval_minutes: 30,
+};
+let addMode = "search";
+let picked = null;
+let activeSubId = null;
+let tmdbList = [];
+const inboxSelections = {};
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => { el.style.display = "none"; }, 3600);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(BASE + path, {
+    method: opts.method || (opts.body ? "POST" : "GET"),
+    headers: opts.body ? { "Content-Type": "application/json" } : {},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+  return data;
+}
+
+function fmtTime(ts) {
+  return ts ? new Date(ts * 1000).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }) : "未检查";
+}
+
+function escHtml(v) {
+  return String(v == null ? "" : v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatEpTag(ep) {
+  const s = String(ep == null ? "" : ep).trim();
+  if (!s) return "";
+  if (/^[Ss]\d+[Ee]\d+$/i.test(s)) return s.toUpperCase();
+  if (/^[Ee]\d+$/i.test(s)) return s.toUpperCase();
+  if (/^\d+$/.test(s)) return "E" + s.padStart(2, "0");
+  return s;
+}
+
+function sortEpTags(eps) {
+  return (eps || []).slice().sort((a, b) => {
+    const sa = formatEpTag(a);
+    const sb = formatEpTag(b);
+    return sa.localeCompare(sb, undefined, { numeric: true });
+  });
+}
+
+function showView(name) {
+  ["subs", "add", "tg", "cfg"].forEach(v => {
+    document.getElementById("view" + v[0].toUpperCase() + v.slice(1)).classList.toggle("active", v === name);
+    document.getElementById("nav" + v[0].toUpperCase() + v.slice(1)).classList.toggle("active", v === name);
+  });
+  if (name !== "add") clearPick();
+  if (name === "cfg") loadSettings();
+  if (name === "tg") loadTgCache();
+  if (name === "add") document.getElementById("qInput").focus();
+}
+
+function setAddMode(mode) {
+  addMode = mode;
+  document.getElementById("pillSearch").classList.toggle("active", mode === "search");
+  document.getElementById("pillLink").classList.toggle("active", mode === "link");
+  document.getElementById("linkFields").classList.toggle("show", mode === "link");
+}
+
+function renderRoutePreviewHtml(data, isManual) {
+  if (!data) return "";
+  const libName = data.library_name || (data.library_id ? `库 #${data.library_id}` : "未匹配到媒体库");
+  let badgeCls = "badge-warn";
+  let badgeText = "回落默认库";
+  if (isManual) {
+    badgeCls = "badge-anime";
+    badgeText = "手动指定";
+  } else if (data.route_matched === true) {
+    badgeCls = "badge-ok";
+    badgeText = "命中收藏范围";
+  } else if (!data.library_id) {
+    badgeCls = "badge-err";
+    badgeText = "无可用库";
+  }
+  const dest = data.dest_dir || data.mc_entry_path || "";
+  const warn = data.warning || "";
+  return `
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%">
+      <span class="badge ${badgeCls}">${escHtml(badgeText)}</span>
+      <strong style="font-size:12.5px">目标库：${escHtml(libName)}</strong>
+      ${data.route_reason ? `<span style="color:var(--text-muted)">${escHtml(data.route_reason)}</span>` : ""}
+    </div>
+    ${dest ? `<div style="margin-top:4px">落盘路径：<span class="route-path">${escHtml(dest)}</span></div>` : ""}
+    ${warn ? `<div class="route-warn">⚠️ ${escHtml(warn)}</div>` : ""}`;
+}
+
+async function refreshDockRoutePreview() {
+  const box = document.getElementById("dockRoutePreview");
+  if (!box || !picked) {
+    if (box) box.style.display = "none";
+    return;
+  }
+  const title = picked.title || picked.name || "";
+  const kind = picked.media_type === "movie" ? "movie" : "tv";
+  const libVal = document.getElementById("libSelect").value;
+  const season = Number(document.getElementById("seasonNum").value || 1);
+  box.style.display = "block";
+  box.innerHTML = `<span style="color:var(--text-faint)">正在预演 MovieClaw 分库与落盘路径...</span>`;
+  try {
+    const data = await api("/preview-route", {
+      body: {
+        title,
+        kind,
+        year: picked.year || picked.release_year ? Number(picked.year || picked.release_year) : null,
+        tmdb_id: picked.tmdb_id || picked.external_id || picked.id ? Number(picked.tmdb_id || picked.external_id || picked.id) : null,
+        library_id: libVal ? Number(libVal) : null,
+        season: Math.max(1, Math.min(99, season)),
+      },
+    });
+    box.innerHTML = renderRoutePreviewHtml(data, Boolean(libVal));
+  } catch (e) {
+    box.innerHTML = `<div class="route-warn">路径预演失败：${escHtml(e.message)}</div>`;
+  }
+}
+
+async function refreshDetailRoutePreview(subId) {
+  const box = document.getElementById("sdRoutePreview");
+  const s = (state.subscriptions || []).find(x => x.id === subId);
+  if (!box || !s) return;
+  const libEl = document.getElementById("sdLib");
+  const seasonEl = document.getElementById("sdSeason");
+  const libVal = libEl ? libEl.value : "";
+  const season = seasonEl ? Number(seasonEl.value || s.season || 1) : Number(s.season || 1);
+  box.style.display = "block";
+  box.innerHTML = `<span style="color:var(--text-faint)">正在预演落盘路径...</span>`;
+  try {
+    const data = await api("/preview-route", {
+      body: {
+        title: s.title,
+        kind: s.kind || "tv",
+        year: s.year || null,
+        tmdb_id: s.tmdb_id || null,
+        library_id: libVal ? Number(libVal) : null,
+        season: Math.max(1, Math.min(99, season)),
+      },
+    });
+    box.innerHTML = renderRoutePreviewHtml(data, Boolean(libVal));
+  } catch (e) {
+    box.innerHTML = `<div class="route-warn">路径预演失败：${escHtml(e.message)}</div>`;
+  }
+}
+
+function renderInbox() {
+  const panel = document.getElementById("inboxPanel");
+  if (!panel) return;
+  const items = state.pending_inbox || [];
+  if (!items.length) {
+    panel.classList.remove("show");
+    panel.innerHTML = "";
+    return;
+  }
+  const libs = state.libraries || [];
+  const confLabels = {
+    ambiguous: { text: "同名 / 多候选歧义", cls: "badge-warn" },
+    pack: { text: "多部合集包拦截", cls: "badge-err" },
+    low: { text: "低置信度待确认", cls: "badge-warn" },
+  };
+  const libOptionsHtml = (selId) =>
+    '<option value="">自动匹配媒体库</option>' +
+    libs.map(l => `<option value="${l.id}"${String(selId || "") === String(l.id) ? " selected" : ""}>${escHtml(l.name)} (${escHtml(l.kind)})</option>`).join("");
+
+  panel.innerHTML = `
+    <div class="inbox-head">
+      <div>
+        <strong style="font-size:14px">待人工确认收件箱（${items.length}）</strong>
+        <span style="font-size:12px;color:var(--text-muted);margin-left:8px">识别存在歧义、低置信度或合集包时绝不静默入库，请点选候选确认。</span>
+      </div>
+    </div>
+    ${items.map(it => {
+      const conf = confLabels[it.confidence] || { text: it.confidence || "待确认", cls: "badge-warn" };
+      const cands = it.candidates || [];
+      const pickedIdx = inboxSelections[it.id] != null ? inboxSelections[it.id] : (cands.length === 1 ? 0 : -1);
+      const selCand = pickedIdx >= 0 ? cands[pickedIdx] : null;
+      const curTitle = (selCand && selCand.title) || it.guessed_title || "";
+      const curKind = (selCand && selCand.media_type) || it.guessed_kind || "tv";
+      const curYear = (selCand && selCand.year) || it.guessed_year || "";
+      const curTmdb = (selCand && selCand.tmdb_id) || "";
+      const curAnime = selCand ? Boolean(selCand.is_anime) : false;
+      return `
+        <div class="inbox-item" id="inb_${escHtml(it.id)}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="badge ${conf.cls}">${escHtml(conf.text)}</span>
+              <strong style="font-size:13.5px">${escHtml(it.guessed_title || "未命名资源")}</strong>
+              <span class="tg-badge">${escHtml((it.link_type || "115").toUpperCase())}</span>
+              <span style="font-size:11.5px;color:var(--text-faint)">${fmtTime(it.created_at)}</span>
+            </div>
+            <button type="button" class="btn danger" style="padding:4px 10px;font-size:12px" onclick="dismissInboxItem('${escHtml(it.id)}')">忽略删除</button>
+          </div>
+          <div style="font-size:12px;color:#fcd34d;margin-top:6px">${escHtml(it.reason || "")}</div>
+          <div class="tg-url" style="margin-top:4px" title="${escHtml(it.url || "")}">${it.password ? `提取码: ${escHtml(it.password)} · ` : ""}${escHtml(it.url || "")}</div>
+          ${(it.snap_names && it.snap_names.length) ? `<div style="font-size:11.5px;color:var(--text-faint);margin-top:4px">分享内文件预览：${escHtml(it.snap_names.join(" / "))}</div>` : ""}
+          ${cands.length ? `
+            <div class="inbox-cands">
+              ${cands.map((c, ci) => `
+                <button type="button" class="inbox-cand${pickedIdx === ci ? " active" : ""}" onclick="pickInboxCand('${escHtml(it.id)}', ${ci})">
+                  <span>${escHtml(c.title || "未命名")}</span>
+                  <span style="color:var(--text-faint)">${c.year || ""}</span>
+                  <span class="badge ${c.is_anime ? "badge-anime" : "badge-ok"}">${c.is_anime ? "动漫" : (c.media_type === "movie" ? "电影" : "剧集")}</span>
+                  ${c.tmdb_id ? `<span style="font-size:10.5px;color:var(--text-faint)">TMDB ${escHtml(c.tmdb_id)}</span>` : ""}
+                </button>`).join("")}
+            </div>` : ""}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+            <input id="inb_title_${escHtml(it.id)}" value="${escHtml(curTitle)}" placeholder="确认片名" style="width:170px">
+            <select id="inb_kind_${escHtml(it.id)}" style="width:86px">
+              <option value="tv"${curKind === "tv" ? " selected" : ""}>剧集</option>
+              <option value="movie"${curKind === "movie" ? " selected" : ""}>电影</option>
+            </select>
+            <input id="inb_year_${escHtml(it.id)}" type="number" value="${escHtml(curYear)}" placeholder="年份" style="width:80px">
+            <input id="inb_tmdb_${escHtml(it.id)}" type="number" value="${escHtml(curTmdb)}" placeholder="TMDB ID" style="width:98px">
+            <input id="inb_season_${escHtml(it.id)}" type="number" min="1" max="99" value="${it.guessed_season || 1}" title="季号" style="width:66px">
+            <select id="inb_lib_${escHtml(it.id)}" style="width:165px">${libOptionsHtml(it.library_id)}</select>
+            <label class="toggle-item" style="font-size:12px"><input type="checkbox" id="inb_anime_${escHtml(it.id)}"${curAnime ? " checked" : ""}><span>动漫</span></label>
+            <button type="button" class="btn primary" onclick="confirmInboxItem('${escHtml(it.id)}')">确认并入库</button>
+          </div>
+        </div>`;
+    }).join("")}`;
+  panel.classList.add("show");
+}
+
+function pickInboxCand(itemId, idx) {
+  inboxSelections[itemId] = idx;
+  renderInbox();
+}
+
+async function confirmInboxItem(itemId) {
+  const it = (state.pending_inbox || []).find(x => x.id === itemId);
+  if (!it) return;
+  const title = (document.getElementById(`inb_title_${itemId}`).value || "").trim();
+  if (!title) return toast("请填写确认片名");
+  const kind = document.getElementById(`inb_kind_${itemId}`).value || "tv";
+  const yearVal = document.getElementById(`inb_year_${itemId}`).value.trim();
+  const tmdbVal = document.getElementById(`inb_tmdb_${itemId}`).value.trim();
+  const seasonVal = Number(document.getElementById(`inb_season_${itemId}`).value || 1);
+  const libVal = document.getElementById(`inb_lib_${itemId}`).value;
+  const isAnime = Boolean(document.getElementById(`inb_anime_${itemId}`).checked);
+  const pickedIdx = inboxSelections[itemId];
+  const selCand = pickedIdx != null && it.candidates && it.candidates[pickedIdx] ? it.candidates[pickedIdx] : null;
+  try {
+    toast(`正在确认入库《${title}》...`);
+    await api(`/inbox/${itemId}/confirm`, {
+      body: {
+        title,
+        kind,
+        year: yearVal ? Number(yearVal) : null,
+        tmdb_id: tmdbVal ? Number(tmdbVal) : null,
+        poster_url: (selCand && selCand.poster_url) || "",
+        is_anime: isAnime,
+        library_id: libVal ? Number(libVal) : null,
+        season: Math.max(1, Math.min(99, seasonVal)),
+        mode: it.mode || "oneshot",
+        allow_multi_season: false,
+      },
+    });
+    delete inboxSelections[itemId];
+    toast(`已确认入库《${title}》`);
+    await refresh();
+  } catch (e) {
+    toast("确认入库失败: " + e.message);
+  }
+}
+
+async function dismissInboxItem(itemId) {
+  try {
+    await api(`/inbox/${itemId}`, { method: "DELETE" });
+    delete inboxSelections[itemId];
+    toast("已移除待确认条目");
+    await refresh();
+  } catch (e) {
+    toast("移除失败: " + e.message);
+  }
+}
+
+function renderSubCard(s, libMap) {
+  const isTv = s.kind === "tv";
+  const eps = (s.landed_episodes || []).length;
+  const done = s.status === "completed";
+  const hasErr = Boolean(s.last_error);
+  const chipCls = hasErr ? "err" : (done ? "done" : "");
+  const chipText = hasErr ? "异常" : (done ? (isTv ? "已收齐" : "已入库") : (isTv ? (s.total_episodes ? `追更中 ${eps}/${s.total_episodes}` : `追更中 · ${eps}集`) : "寻找片源"));
+  const modeLabel = s.mode === "share_watch" ? "分享追更" : (s.mode === "oneshot" ? "单次转存" : "PanSou+TG");
+  const libName = (s.library_id && libMap[s.library_id]) || (isTv ? "默认剧集库" : "默认电影库");
+  const extraFlags = [
+    s.is_anime ? "动漫" : "",
+    s.allow_multi_season ? "多季" : "",
+    s.best_version ? "洗版" : "",
+  ].filter(Boolean).join("·");
+  const meta = isTv
+    ? `S${String(s.season || 1).padStart(2, "0")} · ${eps}${s.total_episodes ? "/" + s.total_episodes : ""} 集${extraFlags ? " · " + extraFlags : ""}`
+    : `${s.year || "电影"}${extraFlags ? " · " + extraFlags : ""} · ${fmtTime(s.last_checked_at)}`;
+  const isSel = activeSubId === s.id;
+  return `<div class="poster-card${isSel ? ' selected' : ''}" onclick="openSubDetail('${s.id}')">
+    <div class="poster-frame">
+      ${s.poster_url ? `<img src="${escHtml(s.poster_url)}" alt="" loading="lazy">` : `<span>${escHtml(s.title)}</span>`}
+      <div class="chip-wrap"><span class="chip ${chipCls}"><span class="dot"></span>${escHtml(chipText)}</span></div>
+      <div class="hover-bar">
+        <button class="btn primary" onclick="event.stopPropagation();checkOne('${s.id}')">检查</button>
+        <button class="btn danger" onclick="event.stopPropagation();delSub('${s.id}')">删除</button>
+      </div>
+    </div>
+    <p class="card-title" title="${escHtml(s.title)}">${escHtml(s.title)}</p>
+    <p class="card-meta tnum">${escHtml(meta)}</p>
+    ${hasErr ? `<p class="card-err" title="${escHtml(s.last_error)}">${escHtml(s.last_error)}</p>` : `<p class="card-flow">${escHtml(modeLabel)} → ${escHtml(libName)}</p>`}
+  </div>`;
+}
+
+async function refresh() {
+  state = await api("/state");
+  const banner = document.getElementById("cfgBanner");
+  const bannerText = document.getElementById("cfgBannerText");
+  const bannerBtn = document.getElementById("cfgBannerBtn");
+  const cs = state.cookie_status || null;
+  if (!state.configured) {
+    banner.style.display = "flex";
+    if (bannerText) bannerText.textContent = "尚未配置 115 Cookie，扫码登录或粘贴 Cookie 后即可自动转存归档。";
+    if (bannerBtn) bannerBtn.textContent = "去配置";
+  } else if (cs && cs.valid === false) {
+    banner.style.display = "flex";
+    if (bannerText) bannerText.textContent = `115 Cookie 已失效（${cs.error || "请重新登录"}），定时追更已暂停，请重新扫码登录。`;
+    if (bannerBtn) bannerBtn.textContent = "重新扫码";
+  } else {
+    banner.style.display = "none";
+  }
+  renderCookieStatus(cs);
+  const subs = state.subscriptions || [];
+  const inbox = state.pending_inbox || [];
+  const tvActive = subs.filter(s => s.kind === "tv" && s.status !== "completed");
+  const mvActive = subs.filter(s => s.kind === "movie" && s.status !== "completed");
+  const doneList = subs.filter(s => s.status === "completed");
+  const lp = state.last_poll;
+  document.getElementById("pollInfo").textContent =
+    `共 ${subs.length} 部（剧集 ${tvActive.length} · 电影 ${mvActive.length} · 已完成 ${doneList.length}` +
+    (inbox.length ? ` · 待确认 ${inbox.length}` : "") +
+    `）` + (lp ? ` · 上次轮询 ${fmtTime(lp.at)}` : ` · 每 ${state.poll_interval_minutes || 30} 分钟自动轮询`);
+
+  const libMap = {};
+  (state.libraries || []).forEach(l => { libMap[l.id] = l.name; });
+  document.getElementById("libSelect").innerHTML = '<option value="">自动匹配媒体库（推荐）</option>' +
+    (state.libraries || []).map(l => `<option value="${l.id}">${escHtml(l.name)} (${escHtml(l.kind)})</option>`).join("");
+
+  renderInbox();
+
+  const root = document.getElementById("wallRoot");
+  if (!subs.length) {
+    root.innerHTML = `<div class="empty">
+      <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px">还没有 115 追更订阅</div>
+      <div style="margin-bottom:14px">点击上方「搜片 / 链接订阅」搜索影视或粘贴 115 分享链接。</div>
+      <button class="btn primary" onclick="showView('add')">去添加订阅</button>
+    </div>`;
+    return;
+  }
+
+  const sections = [
+    { name: "剧集追更", items: tvActive },
+    { name: "电影订阅", items: mvActive },
+    { name: "已收齐 / 已入库", items: doneList },
+  ].filter(sec => sec.items.length > 0);
+
+  root.innerHTML = sections.map(sec => `
+    <section class="wall-sec">
+      <h3><span class="sec-title">${sec.name}</span><span class="sec-count tnum">${sec.items.length}</span></h3>
+      <div class="wall-grid">${sec.items.map(s => renderSubCard(s, libMap)).join("")}</div>
+    </section>`).join("");
+
+  if (activeSubId) {
+    if (subs.some(s => s.id === activeSubId)) renderSubDetail();
+    else closeSubDetail();
+  }
+}
+
+function openSubDetail(id) {
+  if (activeSubId === id) {
+    closeSubDetail();
+    return;
+  }
+  activeSubId = id;
+  renderSubDetail();
+  document.querySelectorAll("#wallRoot .poster-card").forEach(el => {
+    el.classList.toggle("selected", el.getAttribute("onclick") === `openSubDetail('${id}')`);
+  });
+  const panel = document.getElementById("subDetailPanel");
+  panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function closeSubDetail() {
+  activeSubId = null;
+  const panel = document.getElementById("subDetailPanel");
+  panel.classList.remove("show");
+  panel.innerHTML = "";
+  document.querySelectorAll("#wallRoot .poster-card.selected").forEach(el => el.classList.remove("selected"));
+}
+
+function toggleSubDetailMode() {
+  const mode = document.getElementById("sdMode").value;
+  document.getElementById("sdKwWrap").style.display = mode === "search" ? "flex" : "none";
+  document.getElementById("sdChWrap").style.display = mode === "search" ? "flex" : "none";
+  document.getElementById("sdIncWrap").style.display = mode === "search" ? "flex" : "none";
+  document.getElementById("sdExcWrap").style.display = mode === "search" ? "flex" : "none";
+  document.getElementById("sdUrlWrap").style.display = mode === "search" ? "none" : "flex";
+  document.getElementById("sdPwdWrap").style.display = mode === "search" ? "none" : "flex";
+}
+
+function formatDiagStats(stats) {
+  if (!stats || typeof stats !== "object") return "";
+  const labels = {
+    candidates_seen: "检查候选",
+    year_mismatch: "年份不符跳过",
+    live_action_excluded: "排除真人剧",
+    anime_excluded: "排除动漫版",
+    other_season: "跨季隔离跳过",
+    snap_rejected: "分享内容防串片拦截",
+    ambiguous_homonym: "同名模糊跳过",
+    exclude_keyword: "排除词跳过",
+    include_keyword_missed: "缺少包含词跳过",
+    already_landed: "已存在跳过",
+    special_filtered: "特别篇过滤",
+    ad_or_small: "广告/小文件过滤",
+    unparsed_episode: "未识别集号跳过",
+    quota_skipped: "单轮配额延后",
+    upgraded: "洗版升级",
+  };
+  const chips = Object.entries(stats)
+    .filter(([k, v]) => Number(v) > 0 && labels[k])
+    .map(([k, v]) => `<span class="diag-chip">${labels[k]}: ${v}</span>`);
+  return chips.length ? `<div class="diag-strip">${chips.join("")}</div>` : "";
+}
+
+function renderSubDetail() {
+  const panel = document.getElementById("subDetailPanel");
+  const s = (state.subscriptions || []).find(x => x.id === activeSubId);
+  if (!s) { closeSubDetail(); return; }
+  const isTv = s.kind === "tv";
+  const eps = sortEpTags(s.landed_episodes || []);
+  const files = s.landed_files || [];
+  const triedCount = (s.tried_urls || []).length;
+  const statusMap = { active: "追更中", paused: "已暂停", completed: isTv ? "已收齐" : "已入库" };
+  const epsText = isTv
+    ? (eps.length ? `${eps.length}${s.total_episodes ? "/" + s.total_episodes : ""} 集（${eps.map(formatEpTag).join(", ")}）` : `0${s.total_episodes ? "/" + s.total_episodes : ""} 集`)
+    : (files.length ? `已入库 ${files.length} 个文件` : "尚未入库");
+
+  const libs = state.libraries || [];
+  const isAutoLib = s.auto_library !== false;
+  const curLibObj = libs.find(l => String(l.id) === String(s.library_id || ""));
+  const autoLabel = curLibObj ? `自动匹配媒体库（当前：${curLibObj.name}）` : "自动匹配媒体库";
+  const libOpts = `<option value=""${isAutoLib ? " selected" : ""}>${escHtml(autoLabel)}</option>` + libs.map(l =>
+    `<option value="${l.id}"${!isAutoLib && String(s.library_id || "") === String(l.id) ? " selected" : ""}>${escHtml(l.name)} (${escHtml(l.kind)})</option>`
+  ).join("");
+
+  const allCh = Array.from(new Set([...(state.tg_channels || []), ...(s.channels || [])]));
+  const selCh = new Set(s.channels || []);
+  const chChips = allCh.length
+    ? allCh.map(c => `<button type="button" class="sub-ch-chip${selCh.has(c) ? " active" : ""}" data-ch="${escHtml(c)}" title="@${escHtml(c)}" onclick="this.classList.toggle('active')">${escHtml(tgChannelLabel(c))}</button>`).join("")
+    : '<span style="font-size:12px;color:var(--text-faint)">未配置 TG 频道</span>';
+
+  const showSearch = s.mode === "search";
+  const showLink = !showSearch;
+
+  panel.innerHTML = `
+    <div class="sub-detail-top">
+      <div class="sub-detail-poster">
+        ${s.poster_url ? `<img src="${escHtml(s.poster_url)}" alt="">` : `<span>${escHtml(s.title)}</span>`}
+      </div>
+      <div>
+        <div class="sub-detail-head">
+          <h4 class="sub-detail-title">
+            <span>${escHtml(s.title)}</span>
+            ${s.is_anime ? '<span class="badge badge-anime">动漫</span>' : ""}
+            ${s.has_homonym_conflict ? '<span class="badge badge-warn">同名防串片</span>' : ""}
+            <span class="chip ${s.last_error ? "err" : (s.status === "completed" ? "done" : "")}"><span class="dot"></span>${escHtml(statusMap[s.status] || s.status)}</span>
+          </h4>
+          <button class="btn" onclick="closeSubDetail()">收起</button>
+        </div>
+        <div class="sub-detail-stats tnum">
+          <span>类型：${isTv ? (s.is_anime ? "动漫剧集" : "剧集") : (s.is_anime ? "动画电影" : "电影")}${s.year ? " · " + escHtml(s.year) : ""}${s.tmdb_id ? " · TMDB " + escHtml(s.tmdb_id) : ""}</span>
+          <span>进度：${escHtml(epsText)}</span>
+          <span>上次检查：${fmtTime(s.last_checked_at)}</span>
+          ${s.last_landed_at ? `<span>最近入库：${fmtTime(s.last_landed_at)}</span>` : ""}
+          <span>已尝试链接：${triedCount}</span>
+        </div>
+        <div id="sdRoutePreview" class="route-preview" style="margin-top:8px"></div>
+        ${formatDiagStats(s.last_stats)}
+        ${s.last_error ? `<div class="sub-detail-err">最近异常：${escHtml(s.last_error)}</div>` : ""}
+
+        <div class="sub-detail-form">
+          <div class="sub-detail-field">
+            <label>追更模式</label>
+            <select id="sdMode" onchange="toggleSubDetailMode()">
+              <option value="search"${s.mode === "search" ? " selected" : ""}>PanSou + TG 自动追更</option>
+              <option value="share_watch"${s.mode === "share_watch" ? " selected" : ""}>固定分享链接追更</option>
+              <option value="oneshot"${s.mode === "oneshot" ? " selected" : ""}>单次转存</option>
+            </select>
+          </div>
+          <div class="sub-detail-field">
+            <label>订阅状态</label>
+            <select id="sdStatus">
+              <option value="active"${s.status === "active" ? " selected" : ""}>追更中</option>
+              <option value="paused"${s.status === "paused" ? " selected" : ""}>已暂停</option>
+              <option value="completed"${s.status === "completed" ? " selected" : ""}>已完成</option>
+            </select>
+          </div>
+          <div class="sub-detail-field">
+            <label>目标媒体库（切回自动重算）</label>
+            <select id="sdLib" onchange="refreshDetailRoutePreview('${s.id}')">${libOpts}</select>
+          </div>
+          ${isTv ? `
+          <div class="sub-detail-field">
+            <label>季号（Season）</label>
+            <input id="sdSeason" type="number" min="1" max="99" value="${s.season || 1}" onchange="refreshDetailRoutePreview('${s.id}')">
+          </div>
+          <div class="sub-detail-field">
+            <label>总集数（留空不限）</label>
+            <input id="sdTotalEps" type="number" min="1" placeholder="如 12" value="${s.total_episodes || ""}">
+          </div>` : ""}
+          <div class="sub-detail-field full" id="sdKwWrap" style="display:${showSearch ? "flex" : "none"}">
+            <label>搜索关键词（逗号分隔，用于匹配 PanSou 与 TG 频道）</label>
+            <input id="sdKeywords" type="text" value="${escHtml((s.keywords || []).join(", "))}" placeholder="${escHtml(s.title)}">
+          </div>
+          <div class="sub-detail-field" id="sdIncWrap" style="display:${showSearch ? "flex" : "none"}">
+            <label>包含关键词（命中任意一个才收）</label>
+            <input id="sdIncludeKw" type="text" value="${escHtml((s.include_keywords || []).join(", "))}" placeholder="如：动画, 4K, 简繁">
+          </div>
+          <div class="sub-detail-field" id="sdExcWrap" style="display:${showSearch ? "flex" : "none"}">
+            <label>排除关键词（可选，命中则拒收）</label>
+            <input id="sdExcludeKw" type="text" value="${escHtml((s.exclude_keywords || []).join(", "))}" placeholder="如：真人版, 枪版, 生肉">
+          </div>
+          <div class="sub-detail-field full" id="sdChWrap" style="display:${showSearch ? "flex" : "none"}">
+            <label>限定 TG 频道（不选则搜索全部已配置频道）</label>
+            <div class="sub-detail-chips" id="sdChannels">${chChips}</div>
+          </div>
+          <div class="sub-detail-field full" id="sdUrlWrap" style="display:${showLink ? "flex" : "none"}">
+            <label>115 分享链接 / 磁力 / ed2k</label>
+            <input id="sdShareUrl" type="text" value="${escHtml(s.share_url || "")}" placeholder="https://115cdn.com/s/...">
+          </div>
+          <div class="sub-detail-field" id="sdPwdWrap" style="display:${showLink ? "flex" : "none"}">
+            <label>提取码（可选）</label>
+            <input id="sdSharePwd" type="text" value="${escHtml(s.share_password || "")}" placeholder="4位访问码">
+          </div>
+          <div class="sub-detail-field full">
+            <div class="toggle-row">
+              <label class="toggle-item"><input type="checkbox" id="sdIsAnime"${s.is_anime ? " checked" : ""}><span>标记为动漫（启用动漫↔真人防串片互斥）</span></label>
+              ${isTv ? `<label class="toggle-item"><input type="checkbox" id="sdAllowMultiSeason"${s.allow_multi_season ? " checked" : ""}><span>允许接收多季（自动分入 Season 01/02...）</span></label>` : ""}
+              <label class="toggle-item"><input type="checkbox" id="sdBestVersion"${s.best_version ? " checked" : ""}><span>开启洗版（更高画质/大体积先搬新再删旧）</span></label>
+              ${isTv ? `<label class="toggle-item"><input type="checkbox" id="sdFilterSpecials"${s.filter_specials !== false ? " checked" : ""}><span>过滤 S00 / OVA / SP 特别篇</span></label>` : ""}
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-detail-actions">
+          <button class="btn primary" id="sdSaveBtn" onclick="saveSubDetail('${s.id}')">保存修改</button>
+          <button class="btn" onclick="checkOne('${s.id}')">立即检查</button>
+          <button class="btn danger" onclick="delSub('${s.id}')">删除订阅</button>
+        </div>
+      </div>
+    </div>`;
+  panel.classList.add("show");
+  refreshDetailRoutePreview(s.id);
+}
+
+async function saveSubDetail(id) {
+  const s = (state.subscriptions || []).find(x => x.id === id);
+  if (!s) return;
+  const btn = document.getElementById("sdSaveBtn");
+  const mode = document.getElementById("sdMode").value;
+  const status = document.getElementById("sdStatus").value;
+  const libVal = document.getElementById("sdLib").value;
+  const payload = {
+    mode,
+    status,
+    library_id: libVal ? Number(libVal) : null,
+    is_anime: Boolean(document.getElementById("sdIsAnime").checked),
+    best_version: Boolean(document.getElementById("sdBestVersion").checked),
+    clear_error: true,
+  };
+  if (s.kind === "tv") {
+    const sea = Number(document.getElementById("sdSeason").value || 1);
+    const totRaw = document.getElementById("sdTotalEps").value.trim();
+    payload.season = Math.max(1, Math.min(99, sea));
+    payload.total_episodes = totRaw ? Number(totRaw) : null;
+    payload.allow_multi_season = Boolean(document.getElementById("sdAllowMultiSeason").checked);
+    payload.filter_specials = Boolean(document.getElementById("sdFilterSpecials").checked);
+  }
+  if (mode === "search") {
+    const kwRaw = document.getElementById("sdKeywords").value;
+    const incRaw = document.getElementById("sdIncludeKw").value;
+    const excRaw = document.getElementById("sdExcludeKw").value;
+    payload.keywords = kwRaw.split(/[,，]/).map(x => x.trim()).filter(Boolean);
+    payload.include_keywords = incRaw.split(/[,，]/).map(x => x.trim()).filter(Boolean);
+    payload.exclude_keywords = excRaw.split(/[,，]/).map(x => x.trim()).filter(Boolean);
+    payload.channels = Array.from(document.querySelectorAll("#sdChannels .sub-ch-chip.active"))
+      .map(el => el.getAttribute("data-ch"))
+      .filter(Boolean);
+  } else {
+    payload.share_url = document.getElementById("sdShareUrl").value.trim();
+    payload.share_password = document.getElementById("sdSharePwd").value.trim();
+  }
+
+  btn.disabled = true;
+  btn.textContent = "保存中...";
+  try {
+    await api(`/subscriptions/${id}`, { method: "PUT", body: payload });
+    toast("已保存追更设置");
+    await refresh();
+  } catch (e) {
+    toast("保存失败：" + e.message);
+  } finally {
+    if (document.getElementById("sdSaveBtn")) {
+      document.getElementById("sdSaveBtn").disabled = false;
+      document.getElementById("sdSaveBtn").textContent = "保存修改";
+    }
+  }
+}
+
+let searchResItems = [];
+let searchResQuery = "";
+let searchResFilter = "all";
+
+function renderResSearchBox(data, loading = false) {
+  const box = document.getElementById("resSearchBox");
+  if (!box) return;
+  if (loading) {
+    box.classList.add("show");
+    box.innerHTML = `<div class="res-search-head"><strong style="font-size:13.5px">片源搜索结果（PanSou + TG 频道）</strong><span style="font-size:12px;color:var(--text-muted)">正在检索「${escHtml(searchResQuery)}」...</span></div>`;
+    return;
+  }
+  const items = (data && data.items) || [];
+  const counts = (data && data.counts) || { pansou: 0, tg: 0, total: items.length };
+  const visible = searchResFilter === "all" ? items : items.filter(it => it.source === searchResFilter);
+  const errNote = [
+    data && data.pansou_error ? `PanSou 失败: ${data.pansou_error}` : "",
+    data && data.tg_errors && data.tg_errors.length ? `TG 部分失败: ${data.tg_errors.map(e => tgChannelLabel(e.channel)).join(", ")}` : "",
+  ].filter(Boolean).join(" · ");
+
+  box.classList.add("show");
+  box.innerHTML = `
+    <div class="res-search-head">
+      <div class="res-search-tabs">
+        <strong style="font-size:13.5px;margin-right:4px">片源结果</strong>
+        <button type="button" class="pill ${searchResFilter === "all" ? "active" : ""}" style="padding:3px 10px;font-size:12px" onclick="setResFilter('all')">全部 (${counts.total})</button>
+        <button type="button" class="pill ${searchResFilter === "pansou" ? "active" : ""}" style="padding:3px 10px;font-size:12px" onclick="setResFilter('pansou')">PanSou (${counts.pansou})</button>
+        <button type="button" class="pill ${searchResFilter === "tg" ? "active" : ""}" style="padding:3px 10px;font-size:12px" onclick="setResFilter('tg')">TG 频道 (${counts.tg})</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        ${errNote ? `<span style="font-size:11.5px;color:#fca5a5">${escHtml(errNote)}</span>` : ""}
+        <button type="button" class="btn" style="padding:4px 10px;font-size:12px" onclick="runResourceSearch(true)">搜 TG 全历史</button>
+      </div>
+    </div>
+    ${visible.length ? `<div class="res-search-list">${visible.map((it) => {
+      const idx = items.indexOf(it);
+      const srcLabel = it.source === "pansou" ? "PanSou" : (it.channel ? tgChannelLabel(it.channel) : "TG 频道");
+      const specsHtml = (it.specs || []).map(sp => `<span class="badge badge-ok" style="font-size:10px;padding:1px 6px">${escHtml(sp)}</span>`).join("");
+      return `<div class="res-row">
+        <span class="res-src-badge ${it.source === "tg" ? "tg" : ""}">${escHtml(srcLabel)}</span>
+        <span class="tg-badge">${escHtml((it.link_type || "115").toUpperCase())}</span>
+        ${specsHtml}
+        <span class="res-row-title" title="${escHtml(it.title || it.url)}">${escHtml(it.title || it.url)}</span>
+        <button type="button" class="btn" style="padding:3px 8px;font-size:11.5px" onclick="copySearchRes(${idx})">复制</button>
+        <button type="button" class="btn primary" style="padding:3px 9px;font-size:11.5px" onclick="pickSearchResToLink(${idx})">转存此链</button>
+      </div>`;
+    }).join("")}</div>` : `<div style="font-size:12.5px;color:var(--text-faint);padding:8px 2px">暂未命中片源${!(data && data.pansou_configured) ? "（未配置 PanSou，仅查了 TG 频道）" : ""}，你仍可在下方点选 TMDB 海报直接建立按片名自动追更。</div>`}`;
+}
+
+let lastResSearchData = null;
+function setResFilter(f) {
+  searchResFilter = f;
+  if (lastResSearchData) renderResSearchBox(lastResSearchData, false);
+}
+
+async function copySearchRes(idx) {
+  const it = searchResItems[idx];
+  if (!it || !it.url) return;
+  const txt = it.password && !it.url.includes("password=") ? `${it.url} 提取码: ${it.password}` : it.url;
+  try { await navigator.clipboard.writeText(txt); toast("已复制链接"); } catch (_) { toast(txt); }
+}
+
+function pickSearchResToLink(idx) {
+  const it = searchResItems[idx];
+  if (!it) return;
+  setAddMode("link");
+  document.getElementById("shareUrl").value = it.url || "";
+  document.getElementById("sharePwd").value = it.password || "";
+  document.getElementById("linkMode").value = "oneshot";
+  toast("已填入链接，点选下方海报即可转存入库");
+}
+
+async function runResourceSearch(forceLive = false) {
+  const q = document.getElementById("qInput").value.trim();
+  if (!q) return;
+  searchResQuery = q;
+  renderResSearchBox(null, true);
+  try {
+    const res = await api(`/search-resources?q=${encodeURIComponent(q)}&limit=40${forceLive ? "&live=1" : ""}`);
+    searchResItems = res.items || [];
+    lastResSearchData = res;
+    renderResSearchBox(res, false);
+  } catch (e) {
+    lastResSearchData = { items: [], counts: { pansou: 0, tg: 0, total: 0 }, pansou_error: e.message };
+    renderResSearchBox(lastResSearchData, false);
+  }
+}
+
+async function searchTmdb() {
+  const q = document.getElementById("qInput").value.trim();
+  if (!q) return toast("请输入片名");
+  const kind = document.getElementById("kindFilter").value || null;
+  const grid = document.getElementById("tmdbGrid");
+  const secTitle = document.getElementById("tmdbSecTitle");
+  if (secTitle) secTitle.style.display = "flex";
+  grid.innerHTML = '<div class="empty" style="grid-column:1/-1">正在搜索 TMDB...</div>';
+  clearPick();
+  searchResFilter = "all";
+  const resPromise = runResourceSearch(false);
+  try {
+    const res = await api("/search-title", { body: { query: q, kind } });
+    tmdbList = res.titles || [];
+    if (!tmdbList.length) {
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1">未找到相关 TMDB 影视作品</div>';
+      await resPromise;
+      return;
+    }
+    grid.innerHTML = tmdbList.map((t, i) => {
+      const title = t.title || t.name || "未命名";
+      const isMovie = t.media_type === "movie";
+      const typeLabel = t.is_anime ? (isMovie ? "动画电影" : "动漫") : (isMovie ? "电影" : "剧集");
+      return `<div class="poster-card" id="pk_${i}" onclick="pickTmdb(${i})">
+        <div class="poster-frame">
+          ${t.poster_url ? `<img src="${escHtml(t.poster_url)}" alt="" loading="lazy">` : `<span>${escHtml(title)}</span>`}
+          <div class="chip-wrap" style="display:flex;gap:4px;flex-wrap:wrap">
+            <span class="chip"><span class="dot"></span>${escHtml(typeLabel)}</span>
+            ${t.has_homonym_conflict ? '<span class="badge badge-warn">同名注意区分</span>' : ""}
+          </div>
+        </div>
+        <p class="card-title" title="${escHtml(title)}">${escHtml(title)}</p>
+        <p class="card-meta tnum">${t.year || t.release_year || "未知年份"} · TMDB ${t.tmdb_id || t.external_id || t.id || ""}</p>
+      </div>`;
+    }).join("");
+    await resPromise;
+  } catch (e) { toast("搜索失败: " + e.message); }
+}
+
+let dockMatches = [];
+let pickedMatchIdx = -1;
+let selectedChannels = [];
+
+async function pickTmdb(i) {
+  picked = tmdbList[i];
+  pickedMatchIdx = -1;
+  selectedChannels = [...(state.tg_channels || [])];
+  document.querySelectorAll("#tmdbGrid .poster-card").forEach((el, idx) => el.classList.toggle("selected", idx === i));
+  const title = picked.title || picked.name || "";
+  const isMovie = picked.media_type === "movie";
+  const typeLabel = picked.is_anime ? (isMovie ? "动画电影" : "动漫") : (isMovie ? "电影" : "剧集");
+  const img = document.getElementById("dockPoster");
+  if (picked.poster_url) { img.src = picked.poster_url; img.style.display = "block"; }
+  else { img.style.display = "none"; }
+  document.getElementById("dockTitle").textContent = `${title}${picked.year ? ` (${picked.year})` : ""} · ${typeLabel}`;
+  document.getElementById("dockSub").textContent = `${picked.has_homonym_conflict ? "存在同名动漫/真人版本，已自动开启防串片保护 · " : ""}正在检索本地 TG 缓存...`;
+  document.getElementById("seasonNum").style.display = isMovie ? "none" : "inline-block";
+  document.getElementById("totalEps").style.display = isMovie ? "none" : "inline-block";
+  document.getElementById("dockMultiSeasonWrap").style.display = isMovie ? "none" : "inline-flex";
+  document.getElementById("dockMultiSeason").checked = false;
+  document.getElementById("dockBestVersion").checked = Boolean(state.default_best_version);
+  const dockEl = document.getElementById("dock");
+  dockEl.classList.add("show");
+  dockEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+  refreshDockRoutePreview();
+
+  if (addMode === "link") {
+    dockMatches = [];
+    document.getElementById("dockSub").textContent = `${typeLabel} · 粘贴链接转存/追更`;
+    document.getElementById("dockExtra").innerHTML = "";
+    document.getElementById("dockSubmitBtn").textContent = "开始转存/追更";
+    return;
+  }
+
+  try {
+    const res = await api(`/tg/items?q=${encodeURIComponent(title)}&limit=12`);
+    dockMatches = res.items || [];
+    if (dockMatches.length === 0 && (state.tg_channels || []).length > 0) {
+      document.getElementById("dockSub").textContent = `${typeLabel} · 本地缓存未命中，正在实时搜 TG 频道历史...`;
+      const liveRes = await api(`/tg/items?q=${encodeURIComponent(title)}&limit=15&live=1`);
+      dockMatches = liveRes.items || [];
+    }
+    if (isMovie && dockMatches.length > 0) pickedMatchIdx = 0;
+  } catch (_) {
+    dockMatches = [];
+  }
+  renderDockExtra();
+}
+
+async function searchDockHistory() {
+  if (!picked) return;
+  const title = picked.title || picked.name || "";
+  document.getElementById("dockSub").textContent = "正在实时搜 TG 频道全历史...";
+  try {
+    const liveRes = await api(`/tg/items?q=${encodeURIComponent(title)}&limit=20&live=1`);
+    dockMatches = liveRes.items || [];
+    if (picked && picked.media_type === "movie" && dockMatches.length > 0 && pickedMatchIdx === -1) pickedMatchIdx = 0;
+    if (liveRes.live_errors && liveRes.live_errors.length) {
+      toast(`部分频道搜索失败：${liveRes.live_errors.map(e => `@${e.channel}`).join(", ")}`);
+    }
+  } catch (e) {
+    toast("搜索频道历史失败: " + e.message);
+  }
+  renderDockExtra();
+}
+
+function renderDockExtra() {
+  if (!picked) return;
+  const isMovie = picked.media_type === "movie";
+  const box = document.getElementById("dockExtra");
+  const allCh = state.tg_channels || [];
+  let html = "";
+
+  if (dockMatches.length > 0) {
+    document.getElementById("dockSub").textContent = `TG 命中 ${dockMatches.length} 条 · 可直接选一条或改蹲频道`;
+    html += `<div class="match-list">` +
+      dockMatches.map((m, idx) => `
+        <div class="match-opt ${pickedMatchIdx === idx ? "sel" : ""}" onclick="selectDockMatch(${idx})">
+          <span class="tg-badge">${escHtml((m.link_type || "115").toUpperCase())}</span>
+          ${m.from_live ? '<span class="tg-badge" style="background:rgba(16,185,129,.18);color:#6ee7b7">历史</span>' : ''}
+          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(m.title || m.url)}</span>
+          <span style="color:var(--text-faint)" title="@${escHtml(m.channel || "tg")}">${escHtml(m.channel ? tgChannelLabel(m.channel) : "TG")}</span>
+        </div>`).join("") +
+      `<div class="match-opt ${pickedMatchIdx === -1 ? "sel" : ""}" onclick="selectDockMatch(-1)">
+        <span>按片名自动追更不同链接（PanSou + TG 频道）</span>
+        <button type="button" class="btn" style="padding:3px 9px;font-size:11px;margin-left:auto" onclick="event.stopPropagation();searchDockHistory()">搜更多历史</button>
+      </div></div>`;
+  } else {
+    document.getElementById("dockSub").textContent = "TG 缓存与频道历史均暂未命中 · 可指定频道自动蹲更新";
+  }
+
+  if (pickedMatchIdx === -1) {
+    if (allCh.length > 0) {
+      html += `<div class="ch-chips"><span style="font-size:12px;color:var(--text-faint)">指定订阅频道：</span>` +
+        allCh.map(ch => `<button type="button" class="ch-chip ${selectedChannels.includes(ch) ? "on" : ""}" title="@${escHtml(ch)}" onclick="toggleDockChannel('${escHtml(ch)}')">${escHtml(tgChannelLabel(ch))}</button>`).join("") +
+        `</div>`;
+    } else {
+      html += `<div style="font-size:12px;color:var(--text-faint)">未配置 TG 频道，将仅通过 PanSou 自动搜索（可在「设置」中添加 TG 频道）。</div>`;
+    }
+    document.getElementById("dockSubmitBtn").textContent = "加入自动追更";
+  } else {
+    document.getElementById("dockSubmitBtn").textContent = isMovie ? "转存所选资源" : "追更所选资源";
+  }
+  box.innerHTML = html;
+}
+
+function selectDockMatch(idx) {
+  pickedMatchIdx = idx;
+  renderDockExtra();
+}
+
+function toggleDockChannel(ch) {
+  if (selectedChannels.includes(ch)) selectedChannels = selectedChannels.filter(c => c !== ch);
+  else selectedChannels.push(ch);
+  renderDockExtra();
+}
+
+function clearPick() {
+  picked = null;
+  dockMatches = [];
+  pickedMatchIdx = -1;
+  document.querySelectorAll("#tmdbGrid .poster-card.selected").forEach(el => el.classList.remove("selected"));
+  document.getElementById("dock").classList.remove("show");
+  const rp = document.getElementById("dockRoutePreview");
+  if (rp) rp.style.display = "none";
+}
+
+async function submitSub() {
+  const title = (picked && (picked.title || picked.name)) || document.getElementById("qInput").value.trim();
+  if (!title) return toast("请先点击选择海报或输入片名");
+  const isMovie = picked && picked.media_type === "movie";
+  let mode = addMode === "link" ? document.getElementById("linkMode").value : "search";
+  let share_url = addMode === "link" ? document.getElementById("shareUrl").value.trim() : "";
+  let share_password = addMode === "link" ? document.getElementById("sharePwd").value.trim() : "";
+  let channels = [];
+
+  if (addMode === "link" && !share_url) return toast("请先粘贴 115 分享 / 磁力 / 电驴链接");
+  if (addMode === "search") {
+    if (pickedMatchIdx >= 0 && dockMatches[pickedMatchIdx]) {
+      const m = dockMatches[pickedMatchIdx];
+      share_url = m.url || "";
+      share_password = m.password || "";
+      mode = isMovie ? "oneshot" : "share_watch";
+    } else {
+      mode = "search";
+      channels = selectedChannels;
+    }
+  }
+
+  const libVal = document.getElementById("libSelect").value;
+  const totalVal = document.getElementById("totalEps").value;
+  try {
+    const sub = await api("/subscriptions", {
+      body: {
+        title,
+        kind: isMovie ? "movie" : "tv",
+        year: picked && (picked.year || picked.release_year) ? Number(picked.year || picked.release_year) : null,
+        tmdb_id: picked && (picked.tmdb_id || picked.external_id || picked.id) ? Number(picked.tmdb_id || picked.external_id || picked.id) : null,
+        poster_url: (picked && picked.poster_url) || "",
+        library_id: libVal ? Number(libVal) : null,
+        season: Number(document.getElementById("seasonNum").value || 1),
+        total_episodes: totalVal ? Number(totalVal) : null,
+        mode, share_url, share_password, channels,
+        is_anime: Boolean(picked && picked.is_anime),
+        has_homonym_conflict: Boolean(picked && picked.has_homonym_conflict),
+        allow_multi_season: isMovie ? false : Boolean(document.getElementById("dockMultiSeason").checked),
+        best_version: Boolean(document.getElementById("dockBestVersion").checked),
+      },
+    });
+    clearPick();
+    showView("subs");
+    toast(`已添加《${title}》，正在检查资源...`);
+    await refresh();
+    checkOne(sub.id);
+  } catch (e) { toast("创建失败: " + e.message); }
+}
+
+async function checkOne(id) {
+  try {
+    toast("正在检查更新...");
+    const r = await api(`/subscriptions/${id}/check`, { method: "POST" });
+    toast(r.landed && r.landed.length ? `新入库 ${r.landed.length} 个文件` : "检查完成，暂无新文件");
+    await refresh();
+  } catch (e) { toast("检查失败: " + e.message); await refresh(); }
+}
+
+async function delSub(id) {
+  if (!confirm("确定删除该订阅？（不会删除 115 网盘中已入库的文件）")) return;
+  await api(`/subscriptions/${id}`, { method: "DELETE" });
+  toast("订阅已删除"); await refresh();
+}
+
+async function runPoll() {
+  toast("开始全量轮询...");
+  try {
+    const r = await api("/poll", { method: "POST" });
+    toast(`轮询完成：检查 ${r.checked} 部，新入库 ${r.landed}`);
+    await refresh();
+  } catch (e) { toast("轮询失败: " + e.message); }
+}
+
+const DEFAULT_TG = ["GWEB115Push","dianying4k","vip115hot","QukanMovie","Channel_Shares_115"];
+function fillDefaultTg() {
+  const el = document.getElementById("sTg");
+  const curLines = el.value.split(/[\n,]+/).map(x => x.trim()).filter(Boolean);
+  const existingChs = new Set(curLines.map(l => l.split("=")[0].trim().replace(/^@/, "")));
+  const merged = [...curLines];
+  DEFAULT_TG.forEach(ch => { if (!existingChs.has(ch)) merged.push(ch); });
+  el.value = merged.join("\n");
+  toast(`已填入 ${merged.length} 个频道，点击下方「保存设置」生效`);
+}
+
+function renderCookieStatus(cs) {
+  const el = document.getElementById("cookieStatusText");
+  if (!el) return;
+  if (!cs || cs.valid === null || cs.valid === undefined) {
+    el.style.color = "var(--text-faint)";
+    el.textContent = state.configured ? "Cookie 已保存（尚未检测，点击右侧按钮验证）" : "尚未配置 115 Cookie";
+    return;
+  }
+  const ts = cs.checked_at ? ` · 检测于 ${fmtTime(cs.checked_at)}` : "";
+  if (cs.valid) {
+    el.style.color = "#10b981";
+    el.textContent = `Cookie 有效${cs.user_name ? "（" + cs.user_name + "）" : ""}${ts}`;
+  } else {
+    el.style.color = "#ef4444";
+    el.textContent = `Cookie 已失效：${cs.error || "请重新扫码登录"}${ts}`;
+  }
+}
+
+async function loadSettings() {
+  const s = await api("/settings");
+  document.getElementById("sCookie115").value = s.cookie_115 || "";
+  document.getElementById("sStaging").value = s.staging_root || "/_mc_staging";
+  document.getElementById("sRootMap").value = s.path_prefix_map || "";
+  renderCookieStatus(s.cookie_status || state.cookie_status);
+  document.getElementById("sPansouUrl").value = s.pansou_url || "";
+  document.getElementById("sPansouUser").value = s.pansou_username || "";
+  document.getElementById("sPansouPass").value = s.pansou_password || "";
+  const aliases = s.tg_channel_aliases || {};
+  document.getElementById("sTg").value = (s.tg_channels || []).map(ch => aliases[ch] ? `${ch}=${aliases[ch]}` : ch).join("\n");
+  document.getElementById("sTgProxy").value = s.tg_proxy || "";
+  document.getElementById("sMaxTransfer").value = s.max_transfer_per_sync ?? 10;
+  document.getElementById("sUpgradeThreshold").value = s.upgrade_size_threshold_mb ?? 300;
+  document.getElementById("sPreferRes").value = s.prefer_resolution || "";
+  document.getElementById("sPreferSrc").value = s.prefer_source || "";
+  document.getElementById("sDefaultBestVer").checked = Boolean(s.default_best_version);
+  document.getElementById("sPreferChs").checked = Boolean(s.prefer_chinese_sub);
+  document.getElementById("sFilterSpecials").checked = s.filter_specials !== false;
+
+  const metaCount = Object.values(state.tg_channel_meta || {}).filter(m => m && m.fetched_title).length;
+  const hint = document.getElementById("tgMetaCfgHint");
+  if (hint) {
+    hint.textContent = metaCount
+      ? `已自动抓取 ${metaCount} 个频道中文名；如需自定义备注请写成「用户名=中文名」（手动备注优先级最高，永不被自动抓取覆盖）。`
+      : `未手动备注的频道会在同步时自动抓取中文名（失败自动降级显示 @用户名，绝不覆盖手动备注）。`;
+  }
+}
+
+async function saveSettings() {
+  try {
+    const rawLines = document.getElementById("sTg").value.split(/[\n,]+/).map(x => x.trim()).filter(Boolean);
+    const tgChannels = [];
+    const tgAliases = {};
+    for (const line of rawLines) {
+      if (line.includes("=")) {
+        const idx = line.indexOf("=");
+        const ch = line.slice(0, idx).trim().replace(/^@/, "").split("/").pop();
+        const alias = line.slice(idx + 1).trim();
+        if (ch) {
+          if (!tgChannels.includes(ch)) tgChannels.push(ch);
+          if (alias) tgAliases[ch] = alias;
+        }
+      } else {
+        const ch = line.replace(/^@/, "").split("/").pop();
+        if (ch && !tgChannels.includes(ch)) tgChannels.push(ch);
+      }
+    }
+    await api("/settings", {
+      method: "PUT",
+      body: {
+        cookie_115: document.getElementById("sCookie115").value.trim(),
+        staging_root: document.getElementById("sStaging").value.trim(),
+        path_prefix_map: document.getElementById("sRootMap").value,
+        pansou_url: document.getElementById("sPansouUrl").value.trim(),
+        pansou_username: document.getElementById("sPansouUser").value.trim(),
+        pansou_password: document.getElementById("sPansouPass").value.trim(),
+        tg_channels: tgChannels,
+        tg_channel_aliases: tgAliases,
+        tg_proxy: document.getElementById("sTgProxy").value.trim(),
+        max_transfer_per_sync: Math.max(1, Math.min(100, Number(document.getElementById("sMaxTransfer").value || 10))),
+        upgrade_size_threshold_mb: Math.max(0, Math.min(50000, Number(document.getElementById("sUpgradeThreshold").value || 300))),
+        prefer_resolution: document.getElementById("sPreferRes").value,
+        prefer_source: document.getElementById("sPreferSrc").value,
+        default_best_version: Boolean(document.getElementById("sDefaultBestVer").checked),
+        prefer_chinese_sub: Boolean(document.getElementById("sPreferChs").checked),
+        filter_specials: Boolean(document.getElementById("sFilterSpecials").checked),
+      },
+    });
+    toast("设置已保存"); await refresh();
+  } catch (e) { toast("保存失败: " + e.message); }
+}
+
+async function testTgProxy() {
+  try {
+    await saveSettings();
+    toast("正在测试 TG 公开频道连通性...");
+    const r = await api("/settings/test-tg", { method: "POST" });
+    if (r.ok) {
+      toast(`TG 已连通（${r.latency_ms} ms${r.using_proxy ? " · 走代理" : " · 直连"}）${r.channel_title ? " · " + r.channel_title : ""}`);
+    } else {
+      toast(`TG 连通失败（${r.latency_ms} ms）：${r.error || "不可达"}`);
+    }
+  } catch (e) { toast("TG 测试失败: " + e.message); }
+}
+
+let qrTimer = null;
+let qrSessionId = null;
+
+function stop115Qr() {
+  if (qrTimer) { clearTimeout(qrTimer); qrTimer = null; }
+  qrSessionId = null;
+  const box = document.getElementById("qrBox");
+  if (box) box.style.display = "none";
+}
+
+async function start115Qr() {
+  stop115Qr();
+  const app = document.getElementById("sQrApp").value || "wechatmini";
+  const box = document.getElementById("qrBox");
+  const stEl = document.getElementById("qrStatus");
+  box.style.display = "flex";
+  stEl.textContent = "正在向 115 请求二维码...";
+  try {
+    const res = await api("/115/qr/start", { method: "POST", body: { app } });
+    qrSessionId = res.session_id;
+    document.getElementById("qrImg").src = res.png_data_url;
+    stEl.textContent = "请使用手机 115 App 扫码...";
+    poll115Qr();
+  } catch (e) {
+    stEl.textContent = "获取二维码失败: " + e.message;
+  }
+}
+
+async function poll115Qr() {
+  if (!qrSessionId) return;
+  const sid = qrSessionId;
+  try {
+    const res = await api(`/115/qr/poll?session_id=${encodeURIComponent(sid)}`);
+    if (qrSessionId !== sid) return;
+    document.getElementById("qrStatus").textContent = res.message || "等待扫码...";
+    if (res.state === "confirmed") {
+      document.getElementById("sCookie115").value = "***";
+      if (res.cookie_status) renderCookieStatus(res.cookie_status);
+      toast("115 扫码登录成功，Cookie 已加密保存并校验有效");
+      await refresh();
+      setTimeout(stop115Qr, 1500);
+      return;
+    }
+    if (res.state === "expired" || res.state === "cancelled") {
+      qrSessionId = null;
+      return;
+    }
+    qrTimer = setTimeout(poll115Qr, 1800);
+  } catch (e) {
+    if (qrSessionId === sid) {
+      document.getElementById("qrStatus").textContent = "轮询失败: " + e.message;
+    }
+  }
+}
+
+async function test115() {
+  try {
+    await saveSettings();
+    const r = await api("/settings/test-115", { method: "POST" });
+    renderCookieStatus(r);
+    await refresh();
+    if (r.valid) {
+      toast(`115 Cookie 有效 (${r.user_name || r.user_id || "OK"}) · 暂存目录${r.staging_exists ? "存在" : "将自动创建"}`);
+    } else {
+      toast(`115 Cookie 无效：${r.error || "请重新扫码登录"}`);
+    }
+  } catch (e) { toast("检测失败: " + e.message); }
+}
+
+const TG_CHANNEL_NAMES = {
+  GWEB115Push: "GWEB 115Push 更新频道",
+  dianying4k: "4K影视屋(分屋) - 蓝光无损电影",
+  vip115hot: "懒狗集中营 - 115影视分享",
+  QukanMovie: "115影视资源分享频道",
+  Channel_Shares_115: "Shares_115_Channel",
+};
+
+function tgChannelLabel(ch) {
+  const aliases = (state && state.tg_channel_aliases) || {};
+  if (aliases[ch]) return aliases[ch];
+  const meta = (state && state.tg_channel_meta && state.tg_channel_meta[ch]) || null;
+  if (meta && meta.fetched_title) return meta.fetched_title;
+  return TG_CHANNEL_NAMES[ch] || `@${ch}`;
+}
+
+function fmtClock(ts) {
+  return ts ? new Date(ts * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }) : "--:--";
+}
+
+let activeTgChannel = "";
+const openTgChannels = new Set();
+
+function selectTgChannel(ch) {
+  activeTgChannel = ch || "";
+  if (activeTgChannel) openTgChannels.add(activeTgChannel);
+  loadTgCache(false);
+}
+
+function toggleTgAccordion(ch) {
+  if (openTgChannels.has(ch)) openTgChannels.delete(ch);
+  else openTgChannels.add(ch);
+  const el = document.querySelector(`.tg-acc[data-ch="${CSS.escape(ch)}"]`);
+  if (el) el.classList.toggle("open", openTgChannels.has(ch));
+}
+
+function renderTgCard(it, idx) {
+  const imgSrc = it.image_url ? `${BASE}/tg/image?url=${encodeURIComponent(it.image_url)}` : "";
+  const safeTitle = escHtml(it.title || it.url || "");
+  return `
+    <div class="tg-card">
+      <div class="tg-cover">
+        ${imgSrc
+          ? `<img src="${imgSrc}" loading="lazy" alt="" onerror="this.remove();this.parentNode.innerHTML='<span class=tg-cover-ph>@${escHtml(it.channel || "tg")}</span>'">`
+          : `<span class="tg-cover-ph">@${escHtml(it.channel || "tg")}</span>`}
+      </div>
+      <div class="tg-body">
+        <div>
+          <div class="tg-title" title="${safeTitle}">${escHtml(it.title || it.url)}</div>
+          <div class="tg-sub">
+            <span class="tg-badge">${escHtml((it.link_type || "115").toUpperCase())}</span>
+            ${it.from_live ? '<span class="tg-badge" style="background:rgba(16,185,129,.22);color:#6ee7b7">历史</span>' : ''}
+            <span>${fmtTime(it.synced_at)}</span>
+          </div>
+          <div class="tg-url" title="${escHtml(it.url || "")}">${it.password ? `提取码: ${escHtml(it.password)} · ` : ""}${escHtml(it.url || "")}</div>
+        </div>
+        <div class="tg-actions">
+          <button class="btn" onclick="copyTgLink(${idx})">复制</button>
+          <button class="btn primary" onclick="useTgItem(${idx}, 'search')">订阅</button>
+          <button class="btn" onclick="useTgItem(${idx}, 'oneshot')">转存</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function loadTgCache(live = false) {
+  const q = (document.getElementById("tgFilter").value || "").trim();
+  const useLive = Boolean(live && q);
+  if (live && !q) {
+    toast("请先输入片名再搜频道历史");
+    return;
+  }
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (activeTgChannel) params.set("channel", activeTgChannel);
+  if (useLive) params.set("live", "1");
+  params.set("limit", "200");
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const metaEl = document.getElementById("tgMeta");
+  if (useLive) {
+    metaEl.style.color = "";
+    metaEl.textContent = `正在实时检索 TG 频道历史「${q}」...`;
+  }
+  try {
+    const res = await api("/tg/items" + qs);
+    if (res.channel_meta) state.tg_channel_meta = res.channel_meta;
+    const counts = res.channel_counts || {};
+    const allChs = [...new Set([...(state.tg_channels || []), ...Object.keys(counts)])];
+
+    const sel = document.getElementById("tgChSelect");
+    if (sel) {
+      sel.innerHTML = `<option value="">所有频道 (${res.all_total ?? res.total})</option>` +
+        allChs.map(ch => `<option value="${escHtml(ch)}" ${activeTgChannel === ch ? "selected" : ""}>${escHtml(tgChannelLabel(ch))} (${counts[ch] || 0})</option>`).join("");
+    }
+
+    const meta = res.meta;
+    const errs = useLive ? (res.live_errors || []) : ((meta && meta.errors) || []);
+    const errText = errs.length
+      ? " · 失败: " + errs.map(e => `@${e.channel}(${e.error})`).join("; ")
+      : "";
+    metaEl.style.color = errText ? "#fca5a5" : "";
+    const intervalSec = (state.poll_interval_minutes || 30) * 60;
+    if (useLive) {
+      metaEl.textContent = `共命中 ${res.total} 条（频道历史实时命中 ${res.live_added || 0} 条）${errText}`;
+    } else if (meta && meta.at) {
+      metaEl.textContent = `上次更新: ${fmtClock(meta.at)}　　下次更新: ${fmtClock(meta.at + intervalSec)}　　共 ${res.all_total ?? res.total} 条${errText}`;
+    } else {
+      metaEl.textContent = `尚未同步 TG 频道 · 点击右上角「立即同步」拉取资源`;
+    }
+
+    const list = res.items || [];
+    window._tgItems = list;
+    const byChannel = new Map();
+    const visibleChs = activeTgChannel ? [activeTgChannel] : allChs;
+    visibleChs.forEach(ch => byChannel.set(ch, []));
+    list.forEach((it, idx) => {
+      const ch = it.channel || "unknown";
+      if (!byChannel.has(ch)) byChannel.set(ch, []);
+      byChannel.get(ch).push({ it, idx });
+    });
+
+    const box = document.getElementById("tgList");
+    if (!visibleChs.length) {
+      box.innerHTML = '<div class="empty">尚未配置 TG 频道，请先在「设置」中添加。</div>';
+      return;
+    }
+
+    const autoOpen = Boolean(q || activeTgChannel);
+    const groupsHtml = [...byChannel.entries()]
+      .filter(([, arr]) => !q || arr.length > 0)
+      .map(([ch, arr]) => {
+        const isOpen = autoOpen ? arr.length > 0 : openTgChannels.has(ch);
+        const label = tgChannelLabel(ch);
+        const initial = (label.replace(/^@/, "")[0] || "T").toUpperCase();
+        const bodyHtml = arr.length
+          ? `<div class="tg-list">${arr.map(({ it, idx }) => renderTgCard(it, idx)).join("")}</div>`
+          : `<div class="empty" style="padding:18px 0">该频道暂无缓存消息，可点击右上角「立即同步」或输入片名回车搜全历史。</div>`;
+        return `
+          <div class="tg-acc ${isOpen ? "open" : ""}" data-ch="${escHtml(ch)}">
+            <button type="button" class="tg-acc-head" onclick="toggleTgAccordion('${escHtml(ch)}')">
+              <div class="tg-acc-left">
+                <span class="tg-acc-ico">${escHtml(initial)}</span>
+                <span class="tg-acc-name">${escHtml(label)}</span>
+                <span class="tg-acc-count">(${arr.length}条消息)</span>
+              </div>
+              <span class="tg-acc-arrow">▼</span>
+            </button>
+            <div class="tg-acc-body">${bodyHtml}</div>
+          </div>`;
+      }).join("");
+
+    box.innerHTML = groupsHtml || (
+      q && !useLive
+        ? `<div class="empty">本地缓存未命中「${escHtml(q)}」，点击「搜频道历史」或直接按回车可检索 TG 频道全历史。</div>`
+        : '<div class="empty">暂无匹配的 TG 资源。</div>'
+    );
+  } catch (e) { toast("读取 TG 资源失败: " + e.message); }
+}
+
+async function syncTgNow() {
+  toast("正在增量同步 TG 公开频道...");
+  try {
+    const r = await api("/tg/sync", { method: "POST" });
+    if (r.channel_meta) state.tg_channel_meta = r.channel_meta;
+    if (r.errors && r.errors.length) {
+      toast(`同步部分失败：${r.errors.map(e => `@${e.channel}: ${e.error}`).join("; ")}`);
+    } else {
+      toast(`同步完成：${r.synced_channels} 个频道，新增 ${r.added} 条，共缓存 ${r.total} 条`);
+    }
+    await loadTgCache();
+  } catch (e) { toast("同步失败: " + e.message); }
+}
+
+async function copyTgLink(idx) {
+  const it = (window._tgItems || [])[idx];
+  if (!it || !it.url) return;
+  const text = it.password && !it.url.includes("password=") ? `${it.url} 提取码: ${it.password}` : it.url;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("已复制资源链接");
+  } catch (_) {
+    toast(text);
+  }
+}
+
+const FAKE_BOOK_RE = /(?:频道|分享|推送|资源|合集|置顶|公告|推荐|影视屋|影院|集中营|发布页|备用|防走丢|更新通知|机器人|群组)/;
+const PROTECTED_YEAR_TITLES = new Set(["2012", "1917", "1942", "1984", "2001", "2046", "2049", "1900"]);
+
+function extractCleanTitle(rawTitle, rawUrl) {
+  const stripNoise = (s) => {
+    let t = String(s || "").trim();
+    t = t.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u2600-\u27BF]/gu, " ");
+    t = t.replace(/https?:\/\/\S+|ed2k:\/\/\S+|magnet:\?\S+/gi, " ");
+    t = t.replace(/^(?:\s*#[^\s#]+)+\s*/g, "");
+    let usedBook = false;
+    for (const bm of t.matchAll(/《([^《》]{1,60})》/g)) {
+      const cand = bm[1].trim();
+      if (cand && !FAKE_BOOK_RE.test(cand)) {
+        t = cand;
+        usedBook = true;
+        break;
+      }
+    }
+    if (!usedBook) {
+      t = t.replace(/^(?:\s*[【\[（(][^】\]）)]{1,24}[】\]）)])+\s*/g, "");
+      t = t.trim().replace(/^(?:名称|片名|剧名|标题|资源名称|资源|电影|剧集|动漫|番剧|综艺)\s*[:：]\s*/i, "");
+      const segs = t.split(/[|｜\/\n\r]+/).map(x => x.trim()).filter(Boolean);
+      if (segs.length > 1) {
+        const cjk = segs.find(x => /[\u4e00-\u9fff]/.test(x));
+        t = cjk || segs[0];
+      } else if (segs.length === 1) {
+        t = segs[0];
+      }
+    }
+    t = t.replace(/[\s._-]+(?:S\d{1,2}(?:E\d{1,3})?|EP?\d{1,3}|第[0-9一二三四五六七八九十两]+[季部集话期]|更新至.*|更至.*|全\d+[集话期]|4K|2160p|1080p|720p|HDR|DV|REMUX|WEB[-.]?DL|BluRay|HEVC|H\.?26[45]|x26[45]|AAC|国语|中字|双语|高码|原盘|无水印).*$/i, "");
+    const parenY = t.match(/\s*[（(\[]\s*((?:19|20)\d{2})\s*[）)\]]\s*$/);
+    if (parenY) {
+      const before = t.slice(0, parenY.index).trim();
+      if (before) t = before;
+    }
+    const bareY = t.match(/^(.*?)\s+((?:19|20)\d{2})\s*$/);
+    if (bareY) {
+      const prefix = bareY[1].trim();
+      const yr = bareY[2];
+      // Protect titles like 银翼杀手 2049 or pure year titles like 2012/1917
+      if (prefix && !PROTECTED_YEAR_TITLES.has(yr) && Number(yr) <= 2030) {
+        t = prefix;
+      }
+    }
+    t = t.replace(/^[\s\-—:：,，.。·•★☆※▶▷►]+|[\s\-—:：,，.。·•★☆※（(\[【]+$/g, "").trim();
+    return t;
+  };
+
+  for (const line of String(rawTitle || "").split(/[\r\n]+/)) {
+    const cleaned = stripNoise(line);
+    if (cleaned && /[\u4e00-\u9fffA-Za-z0-9]/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+
+  const u = String(rawUrl || "");
+  let fname = "";
+  const ed2kM = u.match(/^ed2k:\/\/\|file\|([^|]+)\|/i);
+  if (ed2kM) {
+    try { fname = decodeURIComponent(ed2kM[1]); } catch (_) { fname = ed2kM[1]; }
+  } else {
+    const dnM = u.match(/[?&]dn=([^&]+)/i);
+    if (dnM) {
+      try { fname = decodeURIComponent(dnM[1].replace(/\+/g, " ")); } catch (_) { fname = dnM[1]; }
+    }
+  }
+  if (fname) {
+    fname = fname.replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[._]+/g, " ");
+    const cleaned = stripNoise(fname);
+    if (cleaned && /[\u4e00-\u9fffA-Za-z0-9]/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+  return "";
+}
+
+function useTgItem(idx, mode = "search") {
+  const it = (window._tgItems || [])[idx];
+  if (!it) return;
+  showView("add");
+  if (mode === "search") {
+    setAddMode("search");
+    document.getElementById("shareUrl").value = "";
+    document.getElementById("sharePwd").value = "";
+  } else {
+    setAddMode("link");
+    document.getElementById("shareUrl").value = it.url || "";
+    document.getElementById("sharePwd").value = it.password || "";
+    document.getElementById("linkMode").value = mode === "share_watch" ? "share_watch" : "oneshot";
+  }
+  const guess = extractCleanTitle(it.title, it.url);
+  document.getElementById("qInput").value = guess;
+  if (guess) {
+    searchTmdb();
+  } else {
+    document.getElementById("qInput").focus();
+  }
+}
+
+refresh();
+</script>
+</body>
+</html>
