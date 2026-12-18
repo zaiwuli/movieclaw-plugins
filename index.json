@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T06:44:54Z",
+  "generated_at": "2026-12-18T06:50:05Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -289,7 +289,7 @@
       "description": "基于 CloudDrive2 API Token（零本地 FUSE 挂载、可选 115 扫码/Cookie）的 MovieClaw 115 影视追更插件。原生对接 MovieClaw 收藏范围自动分库、同名动漫/真人剧四道防串片防线、待确认收件箱安全兜底、单季隔离/多季分流与可选洗版。",
       "category": "tools",
       "author": {
-        "name": "community",
+        "name": "zaiwuli",
         "url": "https://github.com/zaiwuli"
       },
       "homepage": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/cd2-115-sub",
@@ -297,9 +297,9 @@
       "license": "MIT",
       "origin": "community",
       "icon": {
-        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/cd2-115-sub/web/icon.svg",
-        "sha256": "67cf96b1106daca8fe42ec299a5b5f13041910adf12bd2198815c12de4a59385",
-        "size": 295
+        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/cd2-115-sub/icon.svg",
+        "sha256": "e287703193cb05f2ca5488f1403c0a0586bfeefe3c0e4ad0c49184b2f5f1379f",
+        "size": 1514
       },
       "screenshots": [],
       "deprecated": null,
@@ -1606,7 +1606,11 @@
       "repository": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/mc-metatube-library",
       "license": "MIT",
       "origin": "community",
-      "icon": null,
+      "icon": {
+        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/mc-metatube-library/web/icon.svg",
+        "sha256": "377babebb87df0daba885f5d317fa94ed180693a759f2b9d427d9154da98abcd",
+        "size": 438
+      },
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
@@ -4704,13 +4708,13 @@
       "description": "直连企业微信自建应用，支持海报图文、文本卡片和 Jinja2 中文模板，补充评分、类型、演员及简介。",
       "category": "messaging",
       "author": {
-        "name": "Migflyway",
-        "url": "https://github.com/Migflyway"
+        "name": "zaiwuli",
+        "url": "https://github.com/zaiwuli"
       },
       "homepage": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/wecom-bot",
       "repository": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/wecom-bot",
-      "license": "见仓库许可证",
-      "origin": "official",
+      "license": "MIT",
+      "origin": "community",
       "icon": null,
       "screenshots": [],
       "deprecated": null,
