@@ -1,0 +1,92 @@
+name: Release Plugin
+
+on:
+  push:
+    tags:
+      - "*-v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugin-catalog
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check tag, manifest, store.json and CHANGELOG
+        id: tag
+        run: python3 scripts/check_tag.py
+
+      - name: Pack .mcplugin
+        id: pack
+        env:
+          PLUGIN_ID: ${{ [invalid URL] }}
+          PLUGIN_VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          file="dist/${PLUGIN_ID}-${PLUGIN_VERSION}.mcplugin"
+          line="$(python3 scripts/pack.py "plugins/${PLUGIN_ID}" --output "$file")"
+          echo "$line"
+          sha="$(printf '%s\n' "$line" | awk '{print $3}')"
+          printf '%s  %s\n' "$sha" "$(basename "$file")" > "${file}.sha256"
+          python3 scripts/release_notes.py "$PLUGIN_ID" "$PLUGIN_VERSION" > dist/notes.md
+          echo "file=${file}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish plugin Release
+        env:
+          PLUGIN_ID: ${{ [invalid URL] }}
+          PLUGIN_VERSION: ${{ steps.tag.outputs.version }}
+          ASSET: ${{ steps.pack.outputs.file }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" "${ASSET}.sha256" --clobber
+            gh release edit "$TAG" --notes-file dist/notes.md
+          else
+            args=(
+              gh release create "$TAG" "$ASSET" "${ASSET}.sha256"
+              --latest=false
+              --verify-tag
+              --title "${PLUGIN_ID} ${PLUGIN_VERSION}"
+              --notes-file dist/notes.md
+            )
+            case "$PLUGIN_VERSION" in
+              *-*) args+=(--prerelease) ;;
+            esac
+            "${args[@]}"
+          fi
+
+      - name: Rebuild and publish merged catalog index
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 scripts/build_index.py --output index.json
+          if gh release view catalog >/dev/null 2>&1; then
+            gh release upload catalog index.json --clobber
+          else
+            gh release create catalog index.json --latest=false --title "Plugin Catalog" --notes "Merged MovieClaw plugin catalog (official + community)."
+          fi
+          git add index.json
+          if ! git diff --cached --quiet; then
+            git config [invalid URL] "github-actions[bot]"
+            git config [invalid URL] "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: update catalog index for ${TAG}"
+            git push origin main
+          fi
