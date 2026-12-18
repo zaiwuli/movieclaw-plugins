@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T15:01:18Z",
+  "generated_at": "2026-12-18T15:04:25Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -4083,7 +4083,7 @@
     {
       "id": "sub-115",
       "name": "115 云盘追更订阅",
-      "summary": "原生全端搜索转存 115 + 追更订阅（PanSou/TG、自动分库防串片）",
+      "summary": "原生全端搜 PanSou/TG 转存 115 + 追更订阅（自动分库防串片）",
       "description": "基于纯 115 Cookie 的 MovieClaw 115 全端资源搜索转存与追更插件。注册原生虚拟站点 sub-115（聚合 PanSou + Telegram 群）与 115 转存适配器，支持全端原生推荐页搜片一键转存、云端整理入库与定向扫库。",
       "category": "tools",
       "author": {
@@ -4103,9 +4103,63 @@
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
       "downloads": 1,
-      "latest": "0.1.0",
-      "latest_stable": "0.1.0",
+      "latest": "0.2.0",
+      "latest_stable": "0.2.0",
       "versions": [
+        {
+          "version": "0.2.0",
+          "prerelease": false,
+          "released_at": "2026-12-18T15:02:08Z",
+          "yanked": null,
+          "notes": "- 切换为 `runtime = \"inline\"`，零改动 MovieClaw 源码实现全端原生入口（Web / iOS / Android / HarmonyOS / TV）。\n- 注册原生虚拟站点 `sub-115`（聚合 PanSou + Telegram 群），在原生推荐页 → 资源搜索直接可用。\n- 注册 `sub-115 (115 转存)` 下载器适配器与 `dl.downloader.select` 自动分流钩子，点击即异步转存到 115、云端整理入库并触发定向扫库，不干扰默认 qBittorrent。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/sub-115-v0.2.0",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/sub-115-v0.2.0/plugins/sub-115",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/sub-115-v0.2.0/plugins/sub-115/README.md",
+            "sha256": "41cab3022c7857b4881ccf522bd24782fe5e6193b4930b21e9f4dd108974399e",
+            "size": 2560
+          },
+          "runtime": "inline",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-events": "^1.0",
+            "scheduled-tasks": "^1.1",
+            "site-classes": "^1.0",
+            "site-data-packs": "^1.0",
+            "downloader-adapters": "^1.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "search.titles",
+              "discover.get-title-details",
+              "subscriptions.preview-download-routing",
+              "dl.resolve-target",
+              "library.list",
+              "library.scan.start"
+            ],
+            "paths": [],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "sub-115-0.2.0.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/sub-115-v0.2.0/sub-115-0.2.0.mcplugin",
+              "sha256": "21d62215d88195da1552b05a6d5d9d9b7564348a9431a52431f4f13beac282a1",
+              "size": 112104
+            }
+          ]
+        },
         {
           "version": "0.1.0",
           "prerelease": false,
