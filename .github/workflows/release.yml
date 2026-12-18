@@ -1,9 +1,11 @@
-name: Release Plugin
+name: Release Plugins
 
 on:
   push:
-    tags:
-      - "*-v*"
+    branches: [main]
+    paths:
+      - "plugins/**"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,12 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      TAG: ${{ github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,65 +26,91 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check tag, manifest, store.json and CHANGELOG
-        id: tag
-        run: python3 scripts/check_tag.py
-
-      - name: Pack .mcplugin
-        id: pack
+      - name: Detect and release unpublished plugins
+        id: release
         env:
-          PLUGIN_ID: ${{ steps.tag.outputs.id }}
-          PLUGIN_VERSION: ${{ steps.tag.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          file="dist/${PLUGIN_ID}-${PLUGIN_VERSION}.mcplugin"
-          line="$(python3 scripts/pack.py "plugins/${PLUGIN_ID}" --output "$file")"
-          echo "$line"
-          sha="$(printf '%s\n' "$line" | awk '{print $3}')"
-          printf '%s  %s\n' "$sha" "$(basename "$file")" > "${file}.sha256"
-          python3 scripts/release_notes.py "$PLUGIN_ID" "$PLUGIN_VERSION" > dist/notes.md
-          echo "file=${file}" >> "$GITHUB_OUTPUT"
+          published_count=0
 
-      - name: Publish plugin Release
+          for toml_path in plugins/*/movieclaw-plugin.toml; do
+            [ -f "$toml_path" ] || continue
+            read -r id version < <(python3 -c '
+          import sys, tomllib
+          with open(sys.argv[1], "rb") as f:
+              p = tomllib.load(f)["plugin"]
+          print(p["id"], p["version"])
+          ' "$toml_path")
+            tag="${id}-v${version}"
+
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "Skipping $tag (already released)"
+              continue
+            fi
+
+            echo "::group::Releasing $tag"
+            TAG="$tag" python3 scripts/check_tag.py
+
+            mcplugin="dist/${id}-${version}.mcplugin"
+            pack_out=$(python3 scripts/pack.py "plugins/${id}" --output "$mcplugin")
+            sha=$(echo "$pack_out" | awk '{for(i=1;i<=NF;i++) if($i=="SHA256") print $(i+1)}')
+            printf "%s  %s\n" "$sha" "${id}-${version}.mcplugin" > "${mcplugin}.sha256"
+            python3 scripts/release_notes.py "$id" "$version" > dist/notes.md
+
+            if ! git rev-parse "refs/tags/$tag" >/dev/null 2>&1; then
+              git tag "$tag"
+            fi
+            if ! git ls-remote --tags origin "refs/tags/$tag" | grep -q "$tag"; then
+              git push origin "$tag"
+            fi
+
+            extra_args=()
+            if [[ "$version" == *-* ]]; then
+              extra_args+=(--prerelease)
+            fi
+
+            gh release create "$tag" "$mcplugin" "${mcplugin}.sha256" \
+              --title "$tag" \
+              --notes-file dist/notes.md \
+              --latest=false \
+              --verify-tag \
+              "${extra_args[@]}"
+
+            published_count=$((published_count + 1))
+            echo "::endgroup::"
+          done
+
+          echo "published_count=$published_count" >> "$GITHUB_OUTPUT"
+
+      - name: Build merged index.json
+        if: steps.release.outputs.published_count != '0'
         env:
-          PLUGIN_ID: ${{ steps.tag.outputs.id }}
-          PLUGIN_VERSION: ${{ steps.tag.outputs.version }}
-          ASSET: ${{ steps.pack.outputs.file }}
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" "${ASSET}.sha256" --clobber
-            gh release edit "$TAG" --notes-file dist/notes.md
-          else
-            args=(
-              gh release create "$TAG" "$ASSET" "${ASSET}.sha256"
-              --latest=false
-              --verify-tag
-              --title "${PLUGIN_ID} ${PLUGIN_VERSION}"
-              --notes-file dist/notes.md
-            )
-            case "$PLUGIN_VERSION" in
-              *-*) args+=(--prerelease) ;;
-            esac
-            "${args[@]}"
-          fi
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/build_index.py --output index.json
 
-      - name: Rebuild and publish merged catalog index
+      - name: Upload to catalog Release
+        if: steps.release.outputs.published_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch origin main
-          git checkout -B main origin/main
-          python3 scripts/build_index.py --output index.json
           if gh release view catalog >/dev/null 2>&1; then
             gh release upload catalog index.json --clobber
           else
-            gh release create catalog index.json --latest=false --title "Plugin Catalog" --notes "Merged MovieClaw plugin catalog (official + community)."
+            gh release create catalog index.json --title "Plugin Catalog" --notes "Merged MovieClaw plugin catalog" --latest=false
           fi
+
+      - name: Commit updated index.json
+        if: steps.release.outputs.published_count != '0'
+        run: |
+          set -euo pipefail
           git add index.json
-          if ! git diff --cached --quiet; then
-            git config [invalid URL] "github-actions[bot]"
-            git config [invalid URL] "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "chore: update catalog index for ${TAG}"
-            git push origin main
+          if git diff --cached --quiet; then
+            exit 0
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: refresh merged plugin catalog"
+          git push origin main
