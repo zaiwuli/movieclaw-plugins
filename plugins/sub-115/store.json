@@ -4,6 +4,6 @@
   "license": "MIT",
   "origin": "community",
   "category": "tools",
-  "summary": "原生全端搜索转存 115 + 追更订阅（PanSou/TG、自动分库防串片）",
+  "summary": "原生全端搜 PanSou/TG 转存 115 + 追更订阅（自动分库防串片）",
   "icon": "icon.svg"
 }
