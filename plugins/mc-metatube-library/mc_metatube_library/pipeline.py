@@ -53,7 +53,7 @@ from .parser import extract_code, normalize_manual_code, safe_work_id
 from .storage import SplitKeyStorage
 
 PLUGIN_ID = "mc-metatube-library"
-VERSION = "0.1.14"
+VERSION = "0.1.15"
 JOB_TYPE_SYNC = f"{PLUGIN_ID}:sync"
 OVERVIEW_TTL_SECONDS = 60.0
 MISSING_STREAK_THRESHOLD = 3
@@ -229,6 +229,7 @@ class MetaTubeEngine:
         self._mc_libs_cache: Optional[List[Dict[str, Any]]] = None
         self._mc_libs_expires: float = 0.0
         self._prewarm_task: Optional[asyncio.Task[Any]] = None
+        self._mapping_refresh_task: Optional[asyncio.Task[Any]] = None
         self.storage.on_wall_patch = self._on_storage_patch
         self.image_cache.on_image_saved = self._patch_image_in_cache
         self.image_cache.on_avatar_saved = self._patch_avatar_in_cache
@@ -283,6 +284,9 @@ class MetaTubeEngine:
         if self._prewarm_task is not None and not self._prewarm_task.done():
             tasks.append(self._prewarm_task)
         self._prewarm_task = None
+        if self._mapping_refresh_task is not None and not self._mapping_refresh_task.done():
+            tasks.append(self._mapping_refresh_task)
+        self._mapping_refresh_task = None
         for t in tasks:
             if not t.done():
                 t.cancel()
@@ -361,7 +365,9 @@ class MetaTubeEngine:
         """返回用户手动覆盖的女优别名（供设置页编辑，保持轻量）。"""
         return await self.storage.get_actor_aliases()
 
-    async def _get_remote_actor_aliases(self, cfg: PluginSettings) -> Dict[str, str]:
+    async def _get_remote_actor_aliases(
+        self, cfg: PluginSettings, *, allow_network: bool = True
+    ) -> Dict[str, str]:
         if not cfg.actor_mapping_enabled or not cfg.actor_mapping_url:
             return {}
         return await self.mappings.get_actor_aliases(
@@ -369,6 +375,7 @@ class MetaTubeEngine:
             cfg.mapping_lang,
             proxy=cfg.proxy,
             timeout=max(15.0, float(cfg.timeout_seconds)),
+            allow_network=allow_network,
         )
 
     async def get_effective_actor_aliases(
@@ -386,7 +393,7 @@ class MetaTubeEngine:
         return merged
 
     async def get_effective_genre_mapping(
-        self, cfg: Optional[PluginSettings] = None
+        self, cfg: Optional[PluginSettings] = None, *, allow_network: bool = True
     ) -> Dict[str, str]:
         settings = cfg or await self.get_settings()
         if not settings.genre_mapping_enabled or not settings.genre_mapping_url:
@@ -396,6 +403,7 @@ class MetaTubeEngine:
             settings.mapping_lang,
             proxy=settings.proxy,
             timeout=max(15.0, float(settings.timeout_seconds)),
+            allow_network=allow_network,
         )
 
     def _prepare_work_for_nfo(
@@ -2491,6 +2499,7 @@ class MetaTubeEngine:
             merged = dict(DEFAULT_ACTOR_ALIASES)
             merged.update(snap.get("remote_aliases") or {})
             merged.update(manual)
+            snap["manual_aliases"] = dict(manual)
             snap["aliases"] = merged
             snap["views"].clear()
 
@@ -2582,10 +2591,11 @@ class MetaTubeEngine:
                         self.image_cache.list_cached_avatars(),
                         self.get_settings(),
                     )
+                # 持锁冷加载仅读本地缓存，严禁阻塞等待外网映射表拉取
                 items, remote_aliases, genre_mapping = await asyncio.gather(
                     self.storage.list_items_multi(cfgs.keys()),
-                    self._get_remote_actor_aliases(cfg),
-                    self.get_effective_genre_mapping(cfg),
+                    self._get_remote_actor_aliases(cfg, allow_network=False),
+                    self.get_effective_genre_mapping(cfg, allow_network=False),
                 )
                 aliases = dict(DEFAULT_ACTOR_ALIASES)
                 aliases.update(remote_aliases)
@@ -2593,6 +2603,7 @@ class MetaTubeEngine:
                 snapshot: Dict[str, Any] = {
                     "bound_cfgs": cfgs,
                     "works_map": works,
+                    "manual_aliases": dict(manual_aliases),
                     "remote_aliases": remote_aliases,
                     "aliases": aliases,
                     "genre_mapping": genre_mapping,
@@ -2607,9 +2618,48 @@ class MetaTubeEngine:
                 for patch_fn in self._loading_patches:
                     patch_fn(snapshot)
                 self._wall_snapshot = snapshot
+                self._schedule_mapping_refresh(cfg)
                 return snapshot
             finally:
                 self._loading_patches = None
+
+    def _schedule_mapping_refresh(self, cfg: PluginSettings) -> None:
+        """后台非阻塞拉取/刷新远程映射表，完成后原地更新内存快照，不阻塞启动与首屏。"""
+        if not (cfg.actor_mapping_enabled and cfg.actor_mapping_url) and not (
+            cfg.genre_mapping_enabled and cfg.genre_mapping_url
+        ):
+            return
+        if self._mapping_refresh_task is not None and not self._mapping_refresh_task.done():
+            return
+
+        async def _run() -> None:
+            try:
+                remote_aliases, genre_mapping = await asyncio.gather(
+                    self._get_remote_actor_aliases(cfg, allow_network=True),
+                    self.get_effective_genre_mapping(cfg, allow_network=True),
+                )
+                snap = self._wall_snapshot
+                if snap is None:
+                    return
+                changed = False
+                if remote_aliases != snap.get("remote_aliases"):
+                    merged = dict(DEFAULT_ACTOR_ALIASES)
+                    merged.update(remote_aliases)
+                    merged.update(snap.get("manual_aliases") or {})
+                    snap["remote_aliases"] = remote_aliases
+                    snap["aliases"] = merged
+                    changed = True
+                if genre_mapping != snap.get("genre_mapping"):
+                    snap["genre_mapping"] = genre_mapping
+                    changed = True
+                if changed:
+                    snap["views"].clear()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self.log.warning("后台刷新远程映射表失败: %s", exc)
+
+        self._mapping_refresh_task = asyncio.create_task(_run(), name="refresh-mappings")
 
     async def prewarm_wall_cache(self) -> Dict[str, Any]:
         """插件启动后后台非阻塞预热内存快照与全库视图索引，让首次进页直接命中热内存。"""
