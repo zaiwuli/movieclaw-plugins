@@ -5,13 +5,5 @@
   "origin": "community",
   "category": "library",
   "summary": "统一对接原生 video 库的 MetaTube 并发刮削与私密海报墙插件。",
-  "tags": [
-    "metatube",
-    "nfo",
-    "cloud-115",
-    "video",
-    "poster-wall",
-    "scraper"
-  ],
-  "min_movieclaw_version": "0.53.0"
+  "icon": "web/icon.svg"
 }
