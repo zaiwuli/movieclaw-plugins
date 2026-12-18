@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T12:04:45Z",
+  "generated_at": "2026-12-18T15:01:18Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -4083,8 +4083,8 @@
     {
       "id": "sub-115",
       "name": "115 云盘追更订阅",
-      "summary": "纯 115 Cookie 影视追更订阅（扫码登录、有效性巡检、原生分库与防串片）",
-      "description": "基于纯 115 Cookie（内置 115 App 扫码登录与 Cookie 有效性自动巡检）的 MovieClaw 115 影视追更插件。零 CD2 依赖、零本地 FUSE 挂载，原生对接 MovieClaw 收藏范围自动分库、同名动漫/真人剧四道防串片防线、待确认收件箱安全兜底、单季隔离/多季分流与可选洗版。",
+      "summary": "原生全端搜索转存 115 + 追更订阅（PanSou/TG、自动分库防串片）",
+      "description": "基于纯 115 Cookie 的 MovieClaw 115 全端资源搜索转存与追更插件。注册原生虚拟站点 sub-115（聚合 PanSou + Telegram 群）与 115 转存适配器，支持全端原生推荐页搜片一键转存、云端整理入库与定向扫库。",
       "category": "tools",
       "author": {
         "name": "zaiwuli",
@@ -4102,7 +4102,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 0,
+      "downloads": 1,
       "latest": "0.1.0",
       "latest_stable": "0.1.0",
       "versions": [
