@@ -1,0 +1,58 @@
+name: Refresh Catalog
+
+on:
+  schedule:
+    # 每天东京时间 04:30（UTC 19:30）同步官方索引并合并自建插件
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/*/store.json"
+      - "plugins/*/icon.*"
+      - "scripts/build_index.py"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugin-catalog
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build merged index.json
+        run: python3 scripts/build_index.py --output index.json
+
+      - name: Upload to catalog Release
+        run: |
+          set -euo pipefail
+          if gh release view catalog >/dev/null 2>&1; then
+            gh release upload catalog index.json --clobber
+          else
+            gh release create catalog index.json --latest=false --title "Plugin Catalog" --notes "Merged MovieClaw plugin catalog (official + community)."
+          fi
+
+      - name: Commit updated index.json
+        run: |
+          set -euo pipefail
+          git add index.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git config [invalid URL] "github-actions[bot]"
+          git config [invalid URL] "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: refresh merged plugin catalog"
+          git push origin main
