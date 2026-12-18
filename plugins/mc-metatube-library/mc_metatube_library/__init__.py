@@ -1,4 +1,4 @@
-"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.1.13).
+"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.1.14).
 
 注意：入口模块挂载 FastAPI 路由，按 MovieClaw 规范不使用延迟类型注解，
 确保进程外运行时端点参数与返回值类型可直接解析。
@@ -43,6 +43,12 @@ class SettingsPatchBody(BaseModel):
     fallback_search: Optional[bool] = None
     gfriends_enabled: Optional[bool] = None
     gfriends_base_url: Optional[str] = None
+    mapping_lang: Optional[str] = None
+    mapping_apply_nfo: Optional[bool] = None
+    actor_mapping_enabled: Optional[bool] = None
+    actor_mapping_url: Optional[str] = None
+    genre_mapping_enabled: Optional[bool] = None
+    genre_mapping_url: Optional[str] = None
 
 
 class TestMetaTubeBody(BaseModel):
