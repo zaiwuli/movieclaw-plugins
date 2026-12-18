@@ -1312,13 +1312,12 @@
             <div class="source-card-top">
               <label class="switch-row"><input type="checkbox" id="cfgActorMappingEnabled"> <strong>远程女优别名归一表</strong></label>
               <div class="preset-row">
-                <button type="button" class="preset-btn" data-preset-target="cfgActorMappingUrl" data-preset-url="https://cdn.jsdelivr.net/gh/zaiwuli/Jav-Actors-Mapping@main/actor-mapping.xml" onclick="selectSourcePreset('cfgActorMappingUrl', this.dataset.presetUrl)">Jav-Actors-Mapping</button>
                 <button type="button" class="preset-btn" data-preset-target="cfgActorMappingUrl" data-preset-url="https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_actor.xml" onclick="selectSourcePreset('cfgActorMappingUrl', this.dataset.presetUrl)">MDCx</button>
                 <button type="button" class="preset-btn" data-preset-target="cfgActorMappingUrl" data-preset-url="https://cdn.jsdelivr.net/gh/Yuukiy/JavSP@master/data/actress_alias.json" onclick="selectSourcePreset('cfgActorMappingUrl', this.dataset.presetUrl)">JavSP</button>
                 <span id="cfgActorMappingUrlCustomBadge" class="badge muted" style="display:none;">自定义</span>
               </div>
             </div>
-            <input type="url" id="cfgActorMappingUrl" aria-label="远程女优别名映射表地址" oninput="syncSourcePresetUi('cfgActorMappingUrl')" placeholder="https://cdn.jsdelivr.net/gh/zaiwuli/Jav-Actors-Mapping@main/actor-mapping.xml">
+            <input type="url" id="cfgActorMappingUrl" aria-label="远程女优别名映射表地址" oninput="syncSourcePresetUi('cfgActorMappingUrl')" placeholder="https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_actor.xml">
           </div>
 
           <div class="source-card">
@@ -2720,7 +2719,7 @@ function renderSettings() {
   document.getElementById('cfgCropMode').value = s.image_crop_mode || 'right';
   document.getElementById('cfgBadge').value = s.image_badge || '';
   document.getElementById('cfgGfriendsUrl').value = s.gfriends_base_url || 'https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/';
-  document.getElementById('cfgActorMappingUrl').value = s.actor_mapping_url || 'https://cdn.jsdelivr.net/gh/zaiwuli/Jav-Actors-Mapping@main/actor-mapping.xml';
+  document.getElementById('cfgActorMappingUrl').value = s.actor_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_actor.xml';
   document.getElementById('cfgGenreMappingUrl').value = s.genre_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_info.xml';
   document.getElementById('cfgMappingLang').value = s.mapping_lang || 'zh_cn';
   syncSourcePresetUi('cfgGfriendsUrl');
