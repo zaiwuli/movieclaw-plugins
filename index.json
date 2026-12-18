@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T07:02:06Z",
+  "generated_at": "2026-12-18T07:37:22Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -304,7 +304,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 0,
+      "downloads": 1,
       "latest": "0.2.0",
       "latest_stable": "0.2.0",
       "versions": [
@@ -1614,10 +1614,70 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 0,
-      "latest": "0.1.13",
-      "latest_stable": "0.1.13",
+      "downloads": 1,
+      "latest": "0.1.14",
+      "latest_stable": "0.1.14",
       "versions": [
+        {
+          "version": "0.1.14",
+          "prerelease": false,
+          "released_at": "2026-12-18T07:37:20Z",
+          "yanked": null,
+          "notes": "### 新增与优化\n- **远程女优别名归一映射**：新增 `mappings.py`，复用 `PLUGIN_FILES` IPC gzip 缓存（24h TTL + ETag 304，零宿主机直写），默认接入 `zaiwuli/Jav-Actors-Mapping`，内置 `MDCx` / `JavSP` 预设与自定义 URL；多人共享的歧义 `keyword` 自动剔除，手动别名作为轻量覆盖层优先于远程表。\n- **远程标签 / 类别清洗**：默认接入 `sqzw-x/mdcx` 的 `mapping_info.xml`（支持 `AVDCx` 预设与自定义 URL），自动按目标语言归一标签并剔除标记为「删除」的垃圾标签。\n- **目标语言与 NFO 同步**：支持配置映射目标语言（`zh_cn` / `zh_tw` / `jp`），并可选择写入 `.nfo` 时同步应用归一后的女优名与清洗标签（尊重字段锁定）。\n- **设置页重构与界面精简**：导航标签「设置与别名」更名为「设置」，按连接配置 / 头像与映射词库 / 高级折叠区重构布局；「图片直连白名单」与「手动女优别名覆盖」收进原生 `<details>` 折叠面板；海报墙库筛选默认文案由「全部已绑定 video 库」精简为「全部」。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/mc-metatube-library-v0.1.14",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/mc-metatube-library-v0.1.14/plugins/mc-metatube-library",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/mc-metatube-library-v0.1.14/plugins/mc-metatube-library/README.md",
+            "sha256": "ee506ecc7da7c6e38c52bc83ba9831fbedeb318be3c7de6decdb5198f0acedc1",
+            "size": 3834
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-jobs": "^1.0",
+            "job-handlers": "^1.2",
+            "scheduled-tasks": "^1.1",
+            "library.files.added": "^2.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "library.get",
+              "library.items.list",
+              "library.items.get",
+              "library.items.refresh-metadata",
+              "library.metadata.refresh-library",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "mc-metatube-library-0.1.14.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/mc-metatube-library-v0.1.14/mc-metatube-library-0.1.14.mcplugin",
+              "sha256": "d93a408346e603d72d3ce1e4635feee7ec5c5080e0615acb56a9236d65b73ba9",
+              "size": 145086
+            }
+          ]
+        },
         {
           "version": "0.1.13",
           "prerelease": false,
@@ -4719,7 +4779,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 0,
+      "downloads": 1,
       "latest": "2.3.7",
       "latest_stable": "2.3.7",
       "versions": [
