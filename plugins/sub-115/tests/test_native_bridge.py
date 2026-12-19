@@ -96,3 +96,38 @@ def test_background_deliver_invokes_engine():
     assert "提取码: 1234" in calls[0].text
     assert calls[0].title == "测试片名"
     assert calls[0].mode == "oneshot"
+
+
+def test_spawn_deliver_dedupes_inflight():
+    calls = []
+
+    class SlowEngine:
+        async def deliver_text(self, body):
+            calls.append(body)
+            await asyncio.sleep(0.05)
+            return {"status": "delivered"}
+
+    async def _run():
+        first = nb._spawn_deliver(
+            SlowEngine(),
+            lambda **kw: SimpleNamespace(**kw),
+            url="https://115cdn.com/s/dup",
+            password="",
+            title="防抖测试",
+            dedupe_key="hash_dup_1",
+        )
+        second = nb._spawn_deliver(
+            SlowEngine(),
+            lambda **kw: SimpleNamespace(**kw),
+            url="https://115cdn.com/s/dup",
+            password="",
+            title="防抖测试",
+            dedupe_key="hash_dup_1",
+        )
+        assert first is True
+        assert second is False
+        await asyncio.gather(*list(nb._BG_TASKS))
+        assert "hash_dup_1" not in nb._INFLIGHT_HASHES
+
+    asyncio.run(_run())
+    assert len(calls) == 1

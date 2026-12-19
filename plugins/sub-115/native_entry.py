@@ -1,4 +1,4 @@
-"""sub-115 v0.2.1 inline 入口：修正 MovieClaw SDK 导入路径，挂载原生全端桥接。"""
+"""sub-115 v0.2.2 inline 入口：支持热重载清缓存，挂载原生全端桥接。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,12 @@ from typing import Any, Dict
 _PLUGIN_DIR = str(Path(__file__).resolve().parent)
 if _PLUGIN_DIR not in sys.path:
     sys.path.insert(0, _PLUGIN_DIR)
+# Clear cached sibling modules belonging to this plugin so hot-reload uses new code
+for _mod in ("sub_115", "native_bridge", "sources", "client_115"):
+    _loaded = sys.modules.get(_mod)
+    _file = getattr(_loaded, "__file__", "") or ""
+    if _loaded is not None and _file.startswith(_PLUGIN_DIR):
+        sys.modules.pop(_mod, None)
 
 import httpx
 
@@ -16,7 +22,7 @@ import sub_115 as _core
 from native_bridge import register_native_bridge
 
 PLUGIN_ID = _core.PLUGIN_ID
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 _core.VERSION = VERSION
 
 try:

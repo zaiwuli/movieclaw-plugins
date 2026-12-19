@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- `native_entry.py` 热重载时清理本插件缓存的同目录子模块，升级后无需重启 MovieClaw 即可生效。
+- 原生站点 `search()` 默认改为 `live=False`（PanSou 实时 + TG 本地缓存，空缓存自动回退 live），降低搜索延迟并避免 TG 限流。
+- `_spawn_deliver()` 增加进行中 `info_hash` 防抖锁，连点下载时返回 `already_exists=True`，避免重复转存。
+
 ## 0.2.1
 
 - 修复 `native_entry.py` 导入路径错误（改用 `movieclaw_api.plugins.keys` / `movieclaw_scheduler` / `movieclaw_sdk.events` / `movieclaw_sdk.ops`），解决宿主报错找不到插件入口的问题。

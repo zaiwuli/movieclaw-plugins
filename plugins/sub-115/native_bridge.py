@@ -24,9 +24,10 @@ _DL_URL_PREFIX = "https://sub-115.local/dl"
 
 _ACTIVE_ENGINE: Any = None
 _ACTIVE_LOGGER: logging.Logger = logging.getLogger("sub_115.native_bridge")
-_ACTIVE_VERSION: str = "0.2.0"
+_ACTIVE_VERSION: str = "0.2.2"
 _CACHED_DOWNLOADER_ID: int | None = None
 _BG_TASKS: set[asyncio.Task[Any]] = set()
+_INFLIGHT_HASHES: set[str] = set()
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +169,7 @@ def compute_virtual_info_hash(data: bytes) -> str:
 # ---------------------------------------------------------------------------
 
 
-def bind_engine(engine: Any, *, version: str = "0.2.0", logger: logging.Logger | None = None) -> None:
+def bind_engine(engine: Any, *, version: str = "0.2.2", logger: logging.Logger | None = None) -> None:
     global _ACTIVE_ENGINE, _ACTIVE_VERSION, _ACTIVE_LOGGER
     _ACTIVE_ENGINE = engine
     _ACTIVE_VERSION = version
@@ -243,12 +244,31 @@ async def _run_deliver_background(
             pass
 
 
-def _spawn_deliver(engine: Any, deliver_body_cls: Callable[..., Any], *, url: str, password: str, title: str) -> None:
+def _spawn_deliver(
+    engine: Any,
+    deliver_body_cls: Callable[..., Any],
+    *,
+    url: str,
+    password: str,
+    title: str,
+    dedupe_key: str = "",
+) -> bool:
+    if dedupe_key and dedupe_key in _INFLIGHT_HASHES:
+        return False
+    if dedupe_key:
+        _INFLIGHT_HASHES.add(dedupe_key)
     task = asyncio.create_task(
         _run_deliver_background(engine, deliver_body_cls, url=url, password=password, title=title)
     )
     _BG_TASKS.add(task)
-    task.add_done_callback(_BG_TASKS.discard)
+
+    def _done(t: asyncio.Task[Any]) -> None:
+        _BG_TASKS.discard(t)
+        if dedupe_key:
+            _INFLIGHT_HASHES.discard(dedupe_key)
+
+    task.add_done_callback(_done)
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -366,7 +386,7 @@ def register_native_bridge(ctx: Any, engine: Any, deliver_body_cls: Callable[...
         async def search(self, query: SearchQuery) -> SearchResult:
             if query.page > 1 or _ACTIVE_ENGINE is None or not (query.keyword or "").strip():
                 return SearchResult(items=[], page=query.page, has_more=False)
-            res = await _ACTIVE_ENGINE.search_resources(query.keyword, live=True, limit=40)
+            res = await _ACTIVE_ENGINE.search_resources(query.keyword, live=False, limit=40)
             items = [_build_torrent_list_item(it, TorrentListItem) for it in (res.get("items") or [])]
             return SearchResult(
                 items=items,
@@ -438,8 +458,15 @@ def register_native_bridge(ctx: Any, engine: Any, deliver_body_cls: Callable[...
             else:
                 raise DownloaderSubmitError("缺少有效的资源链接")
 
-            _spawn_deliver(_ACTIVE_ENGINE, deliver_body_cls, url=url, password=password, title=title)
-            return SubmitResult(info_hash=info_hash, name=title or url[:60], already_exists=False)
+            started = _spawn_deliver(
+                _ACTIVE_ENGINE,
+                deliver_body_cls,
+                url=url,
+                password=password,
+                title=title,
+                dedupe_key=info_hash or url,
+            )
+            return SubmitResult(info_hash=info_hash, name=title or url[:60], already_exists=not started)
 
         async def get_torrent(self, info_hash: str, *, include_files: bool = False) -> TorrentStatus | None:
             return None
