@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-18T23:57:54Z",
+  "generated_at": "2026-12-19T02:59:07Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -4102,10 +4102,64 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 2,
-      "latest": "0.2.1",
-      "latest_stable": "0.2.1",
+      "downloads": 4,
+      "latest": "0.2.2",
+      "latest_stable": "0.2.2",
       "versions": [
+        {
+          "version": "0.2.2",
+          "prerelease": false,
+          "released_at": "2026-12-19T02:59:04Z",
+          "yanked": null,
+          "notes": "- `native_entry.py` 热重载时清理本插件缓存的同目录子模块，升级后无需重启 MovieClaw 即可生效。\n- 原生站点 `search()` 默认改为 `live=False`（PanSou 实时 + TG 本地缓存，空缓存自动回退 live），降低搜索延迟并避免 TG 限流。\n- `_spawn_deliver()` 增加进行中 `info_hash` 防抖锁，连点下载时返回 `already_exists=True`，避免重复转存。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/sub-115-v0.2.2",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/sub-115-v0.2.2/plugins/sub-115",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/sub-115-v0.2.2/plugins/sub-115/README.md",
+            "sha256": "41cab3022c7857b4881ccf522bd24782fe5e6193b4930b21e9f4dd108974399e",
+            "size": 2560
+          },
+          "runtime": "inline",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-events": "^1.0",
+            "scheduled-tasks": "^1.1",
+            "site-classes": "^1.0",
+            "site-data-packs": "^1.0",
+            "downloader-adapters": "^1.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "search.titles",
+              "discover.get-title-details",
+              "subscriptions.preview-download-routing",
+              "dl.resolve-target",
+              "library.list",
+              "library.scan.start"
+            ],
+            "paths": [],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "sub-115-0.2.2.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/sub-115-v0.2.2/sub-115-0.2.2.mcplugin",
+              "sha256": "71f4c46afded59f7104c21b5cafbaf288499b88d4c26a6dca33c4d8a01183b7b",
+              "size": 113039
+            }
+          ]
+        },
         {
           "version": "0.2.1",
           "prerelease": false,
