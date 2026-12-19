@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-19T04:14:15Z",
+  "generated_at": "2026-12-19T11:36:53Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -383,7 +383,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cloud-115",
-      "downloads": 140,
+      "downloads": 142,
       "latest": "0.1.0-beta.4",
       "latest_stable": null,
       "versions": [
@@ -2747,7 +2747,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pan-deliver",
-      "downloads": 1,
+      "downloads": 2,
       "latest": "0.1.26",
       "latest_stable": "0.1.26",
       "versions": [
@@ -3384,7 +3384,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pt-site-pack",
-      "downloads": 109,
+      "downloads": 112,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
@@ -4886,7 +4886,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=watch-friends",
-      "downloads": 45,
+      "downloads": 46,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
