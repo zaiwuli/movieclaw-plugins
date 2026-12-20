@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-19T20:57:02Z",
+  "generated_at": "2026-12-20T02:17:01Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -4103,9 +4103,63 @@
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
       "downloads": 5,
-      "latest": "0.2.2",
-      "latest_stable": "0.2.2",
+      "latest": "0.2.3",
+      "latest_stable": "0.2.3",
       "versions": [
+        {
+          "version": "0.2.3",
+          "prerelease": false,
+          "released_at": "2026-12-20T02:16:56Z",
+          "yanked": null,
+          "notes": "- 新增 `resilience.py`：Telegram 单频道 429（15 分钟）/ 5xx（3 分钟）冷却熔断与旧缓存优雅降级，避免持续触发限流拉黑 IP。\n- 新增 115 目录级剪枝（`walk_files` 与 `add_shared_link`），自动跳过 `Extras / SP / Featurettes / 花絮 / 特典 / 预告片` 等非正片子目录，节省 115 API 配额并防止蓝光花絮误入库。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/sub-115-v0.2.3",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/sub-115-v0.2.3/plugins/sub-115",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/sub-115-v0.2.3/plugins/sub-115/README.md",
+            "sha256": "41cab3022c7857b4881ccf522bd24782fe5e6193b4930b21e9f4dd108974399e",
+            "size": 2560
+          },
+          "runtime": "inline",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-events": "^1.0",
+            "scheduled-tasks": "^1.1",
+            "site-classes": "^1.0",
+            "site-data-packs": "^1.0",
+            "downloader-adapters": "^1.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "search.titles",
+              "discover.get-title-details",
+              "subscriptions.preview-download-routing",
+              "dl.resolve-target",
+              "library.list",
+              "library.scan.start"
+            ],
+            "paths": [],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "sub-115-0.2.3.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/sub-115-v0.2.3/sub-115-0.2.3.mcplugin",
+              "sha256": "01afff06a22206ec6f6fb3e37e52a557f34d729b492665243cd5c75a15a9d740",
+              "size": 118170
+            }
+          ]
+        },
         {
           "version": "0.2.2",
           "prerelease": false,
