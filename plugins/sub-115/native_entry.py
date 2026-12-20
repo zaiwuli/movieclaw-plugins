@@ -1,4 +1,4 @@
-"""sub-115 v0.2.2 inline 入口：支持热重载清缓存，挂载原生全端桥接。"""
+"""sub-115 v0.2.3 inline 入口：热重载清缓存 + TG 限流冷却 + 115 目录剪枝 + 原生全端桥接。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ _PLUGIN_DIR = str(Path(__file__).resolve().parent)
 if _PLUGIN_DIR not in sys.path:
     sys.path.insert(0, _PLUGIN_DIR)
 # Clear cached sibling modules belonging to this plugin so hot-reload uses new code
-for _mod in ("sub_115", "native_bridge", "sources", "client_115"):
+for _mod in ("sub_115", "native_bridge", "resilience", "sources", "client_115"):
     _loaded = sys.modules.get(_mod)
     _file = getattr(_loaded, "__file__", "") or ""
     if _loaded is not None and _file.startswith(_PLUGIN_DIR):
@@ -18,11 +18,16 @@ for _mod in ("sub_115", "native_bridge", "sources", "client_115"):
 
 import httpx
 
+import client_115 as _client_115
+import sources as _sources
 import sub_115 as _core
 from native_bridge import register_native_bridge
+from resilience import install_resilience
+
+install_resilience(_sources, _core, _client_115.Client115)
 
 PLUGIN_ID = _core.PLUGIN_ID
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 _core.VERSION = VERSION
 
 try:

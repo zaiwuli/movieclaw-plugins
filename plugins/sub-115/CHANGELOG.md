@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- 新增 `resilience.py`：Telegram 单频道 429（15 分钟）/ 5xx（3 分钟）冷却熔断与旧缓存优雅降级，避免持续触发限流拉黑 IP。
+- 新增 115 目录级剪枝（`walk_files` 与 `add_shared_link`），自动跳过 `Extras / SP / Featurettes / 花絮 / 特典 / 预告片` 等非正片子目录，节省 115 API 配额并防止蓝光花絮误入库。
+
 ## 0.2.2
 
 - `native_entry.py` 热重载时清理本插件缓存的同目录子模块，升级后无需重启 MovieClaw 即可生效。

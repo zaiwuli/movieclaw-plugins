@@ -1,7 +1,7 @@
 [plugin]
 id = "sub-115"
 title = "115 云盘追更订阅"
-version = "0.2.2"
+version = "0.2.3"
 entry = "native_entry"
 runtime = "inline"
 sdk = "^1.1"
