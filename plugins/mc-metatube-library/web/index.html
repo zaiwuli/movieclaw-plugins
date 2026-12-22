@@ -1065,6 +1065,13 @@
       transition: none !important;
     }
   }
+  .kura-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .kura-status { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
+  .kura-status.ok { color: #86efac; }
+  .kura-status.err { color: #fca5a5; }
+  .kura-card .poster-media { aspect-ratio: 2 / 3; }
+  .kura-meta { font-size: 11.5px; color: var(--text-muted); line-height: 1.6; }
+  .kura-push-btn { width: 100%; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -1077,6 +1084,7 @@
     <div class="head-actions">
       <div class="tablist" role="tablist" aria-label="功能导航">
         <button type="button" role="tab" id="tab-wall" aria-selected="true" data-view="wall" onclick="switchView('wall')">私密海报墙</button>
+        <button type="button" role="tab" id="tab-kura" aria-selected="false" data-view="kura" onclick="switchView('kura')">Kura 资料库</button>
         <button type="button" role="tab" id="tab-overview" aria-selected="false" data-view="overview" onclick="switchView('overview')">媒体库与刮削</button>
         <button type="button" role="tab" id="tab-pending" aria-selected="false" data-view="pending" onclick="switchView('pending')">待处理队列 <span id="pendingCountBadge" class="tnum"></span></button>
         <button type="button" role="tab" id="tab-logs" aria-selected="false" data-view="logs" onclick="switchView('logs')">日志与记录</button>
@@ -1121,6 +1129,25 @@
     <div id="detailPanel" class="detail-panel" tabindex="-1" aria-live="polite"></div>
     <div id="wallGrid" class="wall-grid"></div>
     <div id="wallSentinel" class="wall-sentinel" onclick="onSentinelClick()" aria-live="polite"></div>
+  </section>
+
+  <!-- VIEW 1.5: Kura 资料库（藏经阁选片推送） -->
+  <section id="view-kura" class="view" role="tabpanel" aria-labelledby="tab-kura" hidden>
+    <div class="toolbar">
+      <input type="text" id="kuraSearch" class="search-input" placeholder="搜索 Kura 标题 / 番号 / 关键词…" oninput="onKuraSearchInput()">
+      <select id="kuraWebsiteFilter" onchange="onKuraFilterChange()"><option value="">全部网站</option></select>
+      <select id="kuraSectionFilter" onchange="onKuraFilterChange()"><option value="">全部分区</option></select>
+      <select id="kuraCategoryFilter" onchange="onKuraFilterChange()"><option value="">全部分类</option></select>
+      <button type="button" class="btn primary sm" onclick="loadKura(true)">搜索</button>
+      <button type="button" class="btn sm" onclick="testKura(this)">测试 Kura 连接</button>
+    </div>
+    <div id="kuraStatus" class="kura-status" role="status"></div>
+    <div id="kuraErr" class="inline-err" role="alert"></div>
+    <div id="kuraGrid" class="wall-grid"></div>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+      <button type="button" class="btn" id="kuraLoadMoreBtn" onclick="loadKuraMore()" style="display:none;">加载更多</button>
+    </div>
+    <div id="kuraSentinel" class="wall-sentinel" aria-live="polite"></div>
   </section>
 
   <!-- VIEW 2: 媒体库与刮削（现代化列表/表格 + 原生 details） -->
@@ -1363,6 +1390,36 @@
         </div>
       </details>
     </div>
+
+    <div class="glass-card">
+      <h2>Kura 藏经阁资料库配置</h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="cfgKuraUrl">Kura 后端地址</label>
+          <input type="text" id="cfgKuraUrl" placeholder="http://192.168.9.107:8001">
+        </div>
+        <div class="field">
+          <label for="cfgKuraKey">Kura API Key</label>
+          <input type="password" id="cfgKuraKey" placeholder="已加密，保留 *** 不修改；Key 名称 kura-movieclaw">
+        </div>
+        <div class="field">
+          <label for="cfgKuraDownloader">下载器</label>
+          <input type="text" id="cfgKuraDownloader" placeholder="clouddrive">
+        </div>
+        <div class="field">
+          <label for="cfgKuraSavePath">保存路径模板</label>
+          <input type="text" id="cfgKuraSavePath" placeholder="{section}/{category}">
+        </div>
+        <div class="field">
+          <label for="cfgKuraPageSize">每页条数（1 ~ 200）</label>
+          <input type="number" id="cfgKuraPageSize" min="1" max="200" value="48">
+        </div>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn" onclick="testKura(this, true)">测试 Kura 连接</button>
+        <span id="kuraStatusDesc" style="font-size:12.5px;color:var(--text-muted);">插件直连 Kura（不走代理），WSL2 / NAS 内请用局域网 IP，勿用 127.0.0.1</span>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -1382,7 +1439,9 @@ let appState = {
   jobs: []
 };
 let activeView = 'wall';
-let dirtyViews = { wall: true, overview: true, pending: true, logs: true, settings: true };
+let dirtyViews = { wall: true, kura: true, overview: true, pending: true, logs: true, settings: true };
+let kuraState = { items: [], page: 1, page_size: 48, total: 0, has_more: false, catsLoaded: false, loading: false };
+let kuraSearchTimer = null;
 let maskEnabled = true;
 let selectedWorkId = null;
 let wallShownCount = 0;
@@ -1487,6 +1546,7 @@ async function renderActiveViewOnly() {
     return;
   }
   if (name === 'logs') return refreshLogsOnly();
+  if (name === 'kura') { if (dirtyViews.kura) { await loadKura(true); dirtyViews.kura = false; } return; }
   if (tabRequest) tabRequest.abort();
   const request = tabRequest = new AbortController();
   const errId = name === 'pending' ? 'pendingErr' : 'aliasesErr';
@@ -1575,7 +1635,7 @@ async function refreshAll(btn) {
     }
     applyMaskClass();
     renderSummary();
-    dirtyViews = { wall: true, overview: true, pending: true, logs: true, settings: true };
+    dirtyViews = { wall: true, kura: true, overview: true, pending: true, logs: true, settings: true };
     renderActiveViewOnly();
     if (appState.avatar_sync && appState.avatar_sync.running) {
       startAvatarSyncPolling(appState.avatar_sync);
@@ -2720,6 +2780,11 @@ function renderSettings() {
   document.getElementById('cfgCropMode').value = s.image_crop_mode || 'right';
   document.getElementById('cfgBadge').value = s.image_badge || '';
   document.getElementById('cfgGfriendsUrl').value = s.gfriends_base_url || 'https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/';
+  document.getElementById('cfgKuraUrl').value = s.kura_base_url || 'http://192.168.9.107:8001';
+  document.getElementById('cfgKuraKey').value = s.kura_api_key || '';
+  document.getElementById('cfgKuraDownloader').value = s.kura_downloader || 'clouddrive';
+  document.getElementById('cfgKuraSavePath').value = s.kura_save_path || '{section}/{category}';
+  document.getElementById('cfgKuraPageSize').value = s.kura_page_size || 48;
   document.getElementById('cfgActorMappingUrl').value = s.actor_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_actor.xml';
   document.getElementById('cfgGenreMappingUrl').value = s.genre_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_info.xml';
   document.getElementById('cfgMappingLang').value = s.mapping_lang || 'zh_cn';
@@ -2792,6 +2857,11 @@ async function saveSettings(btn) {
     actor_mapping_url: document.getElementById('cfgActorMappingUrl').value.trim(),
     genre_mapping_enabled: document.getElementById('cfgGenreMappingEnabled').checked,
     genre_mapping_url: document.getElementById('cfgGenreMappingUrl').value.trim(),
+    kura_base_url: document.getElementById('cfgKuraUrl').value.trim(),
+    kura_api_key: document.getElementById('cfgKuraKey').value.trim(),
+    kura_downloader: document.getElementById('cfgKuraDownloader').value.trim(),
+    kura_save_path: document.getElementById('cfgKuraSavePath').value.trim(),
+    kura_page_size: Number(document.getElementById('cfgKuraPageSize').value || 48),
     image_whitelist: whitelist
   };
   try {
@@ -2831,6 +2901,109 @@ async function saveAliases(btn) {
     showInlineError('aliasesErr', '保存别名表失败：' + err.message);
     flashButton(btn, '保存失败', true);
   }
+}
+
+function kuraQuery() {
+  return {
+    keyword: (document.getElementById('kuraSearch') || {}).value || '',
+    website: (document.getElementById('kuraWebsiteFilter') || {}).value || '',
+    section: (document.getElementById('kuraSectionFilter') || {}).value || '',
+    category: (document.getElementById('kuraCategoryFilter') || {}).value || ''
+  };
+}
+function onKuraSearchInput() {
+  if (kuraSearchTimer) clearTimeout(kuraSearchTimer);
+  kuraSearchTimer = setTimeout(() => loadKura(true), 250);
+}
+function onKuraFilterChange() { loadKura(true); }
+async function loadKuraCats() {
+  if (kuraState.catsLoaded) return;
+  try {
+    const cats = await apiFetch('/kura/categories');
+    const fill = (id, list) => {
+      const sel = document.getElementById(id); if (!sel) return;
+      const cur = sel.value;
+      sel.innerHTML = sel.querySelector('option') ? sel.firstElementChild.outerHTML : '';
+      (list || []).forEach((v) => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+      sel.value = cur;
+    };
+    fill('kuraWebsiteFilter', cats.websites); fill('kuraSectionFilter', cats.sections); fill('kuraCategoryFilter', cats.categories);
+    kuraState.catsLoaded = true;
+  } catch (_) { /* 分类拉取失败不阻塞列表 */ }
+}
+async function loadKura(reset) {
+  if (activeView !== 'kura' && !reset) return;
+  if (kuraState.loading) return;
+  kuraState.loading = true;
+  showInlineError('kuraErr', '');
+  const st = document.getElementById('kuraStatus'); if (st) { st.textContent = '正在从 Kura 加载…'; st.className = 'kura-status'; }
+  if (reset) { kuraState.page = 1; kuraState.items = []; }
+  try {
+    await loadKuraCats();
+    const q = kuraQuery();
+    const params = new URLSearchParams();
+    Object.entries(q).forEach(([k, v]) => { if (v) params.set(k, v); });
+    params.set('page', String(kuraState.page));
+    if (appState.settings && appState.settings.kura_page_size) params.set('page_size', String(appState.settings.kura_page_size));
+    const res = await apiFetch('/kura/articles?' + params.toString());
+    if (reset) kuraState.items = res.items || []; else kuraState.items = kuraState.items.concat(res.items || []);
+    kuraState.total = res.total || 0; kuraState.has_more = !!res.has_more; kuraState.page_size = res.page_size || kuraState.page_size;
+    renderKura();
+    if (st) { st.textContent = '共 ' + kuraState.total + ' 条（已显示 ' + kuraState.items.length + ' 条）'; st.className = 'kura-status ok'; }
+  } catch (err) {
+    showInlineError('kuraErr', '加载 Kura 失败：' + err.message + '（请先在「设置」填写 Kura 地址与 API Key）');
+    if (st) { st.textContent = ''; st.className = 'kura-status'; }
+  } finally { kuraState.loading = false; }
+}
+function loadKuraMore() { if (kuraState.has_more && !kuraState.loading) { kuraState.page += 1; loadKura(false); } }
+function renderKura() {
+  const grid = document.getElementById('kuraGrid'); if (!grid) return;
+  if (!kuraState.items.length) { grid.innerHTML = '<div class="empty-state">暂无 Kura 条目，请检查筛选条件或 Kura 连接。</div>'; }
+  else grid.innerHTML = kuraState.items.map((it) => {
+    const cover = it.cover_url ? '<img src="' + esc(it.cover_url) + '" alt="" loading="lazy" decoding="async">' : '<div class="poster-placeholder">' + esc(it.match_number || 'KURA') + '</div>';
+    const badges = (it.in_stock ? '<span class="badge ok">已下载</span>' : '') + (it.pushed ? '<span class="badge blue">已下发</span>' : '');
+    const meta = [it.website, it.section, it.category].filter(Boolean).join(' · ');
+    const sizeText = it.size_mib != null ? (Math.round(it.size_mib * 10) / 10) + ' MiB' : '';
+    const sub = [it.match_number, meta, sizeText, it.magnet_count ? ('磁力 ' + it.magnet_count) : '', it.publish_date].filter(Boolean).join(' · ');
+    return '<article class="poster-card kura-card" data-kura-id="' + esc(it.id) + '">'
+      + '<div class="poster-media">' + cover + '<div class="poster-tags">' + badges + '</div></div>'
+      + '<div class="poster-body"><div class="poster-title">' + esc(it.title || it.match_number || ('Kura #' + it.id)) + '</div>'
+      + '<div class="kura-meta">' + esc(sub) + '</div>'
+      + '<button type="button" class="btn primary sm kura-push-btn" onclick="pushKura(this, ' + JSON.stringify(it.id) + ')">推送下载</button>'
+      + '</div></article>';
+  }).join('');
+  const more = document.getElementById('kuraLoadMoreBtn');
+  if (more) more.style.display = kuraState.has_more ? '' : 'none';
+  const sen = document.getElementById('kuraSentinel');
+  if (sen) sen.textContent = kuraState.total ? ('已显示 ' + kuraState.items.length + ' / ' + kuraState.total + ' 条' + (kuraState.has_more ? '，点击「加载更多」继续' : '')) : '';
+}
+async function pushKura(btn, articleId) {
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    const res = await apiFetch('/kura/push', { method: 'POST', body: { article_id: articleId } });
+    if (res && res.ok) {
+      btn.textContent = '已下发 ✓';
+      const card = btn.closest('.kura-card');
+      if (card && !card.querySelector('.badge.blue')) { const t = document.createElement('div'); t.className = 'poster-tags'; t.innerHTML = '<span class="badge blue">已下发</span>'; const media = card.querySelector('.poster-media'); if (media) media.appendChild(t); }
+      recordLocalLog('info', '已推送 Kura 条目 #' + articleId + ' 至 ' + (res.downloader || 'clouddrive') + ' 下载');
+    } else { btn.disabled = false; showInlineError('kuraErr', '推送未成功'); }
+  } catch (err) {
+    btn.disabled = false; showInlineError('kuraErr', '推送失败：' + err.message);
+  }
+}
+async function testKura(btn, fromForm) {
+  const body = fromForm ? {
+    kura_base_url: document.getElementById('cfgKuraUrl').value.trim(),
+    kura_api_key: document.getElementById('cfgKuraKey').value.trim()
+  } : {};
+  try {
+    const res = await apiFetch('/kura/test', { method: 'POST', body });
+    const desc = document.getElementById('kuraStatusDesc'); if (desc) desc.textContent = res.message || (res.ok ? '连接正常' : '连接失败');
+    const st = document.getElementById('kuraStatus'); if (st && activeView === 'kura') { st.textContent = res.message || ''; st.className = 'kura-status ' + (res.ok ? 'ok' : 'err'); }
+    if (btn) flashButton(btn, res.ok ? '连接正常 ✓' : '连接失败', !res.ok);
+    if (!res.ok) showInlineError('kuraErr', res.message || '连接失败');
+  } catch (err) { if (btn) flashButton(btn, '异常', true); showInlineError('kuraErr', '测试 Kura 连接异常：' + err.message); }
 }
 
 document.addEventListener('click', (ev) => {

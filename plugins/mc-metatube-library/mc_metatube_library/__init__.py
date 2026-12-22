@@ -1,4 +1,4 @@
-"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.1.13).
+"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.2.0).
 
 注意：入口模块挂载 FastAPI 路由，按 MovieClaw 规范不使用延迟类型注解，
 确保进程外运行时端点参数与返回值类型可直接解析。
@@ -50,6 +50,23 @@ class SettingsPatchBody(BaseModel):
     actor_mapping_url: Optional[str] = None
     genre_mapping_enabled: Optional[bool] = None
     genre_mapping_url: Optional[str] = None
+    kura_base_url: Optional[str] = None
+    kura_api_key: Optional[str] = None
+    kura_downloader: Optional[str] = None
+    kura_save_path: Optional[str] = None
+    kura_page_size: Optional[int] = Field(default=None, ge=1, le=200)
+
+
+class TestKuraBody(BaseModel):
+    kura_base_url: Optional[str] = None
+    kura_api_key: Optional[str] = None
+    timeout_seconds: Optional[float] = None
+
+
+class KuraPushBody(BaseModel):
+    article_id: Any
+    downloader: Optional[str] = None
+    save_path: Optional[str] = None
 
 
 class TestMetaTubeBody(BaseModel):
@@ -140,6 +157,31 @@ def build_router(engine: MetaTubeEngine) -> APIRouter:
     async def post_test_metatube(body: Optional[TestMetaTubeBody] = None) -> Dict[str, Any]:
         override = body.model_dump(exclude_none=True) if body is not None else None
         return await engine.test_metatube(override)
+
+    @router.get("/kura/articles", operation_id=f"plugins.{PLUGIN_ID}.kura.articles", summary="Kura 藏经阁服务端分页搜索（封面/番号/大小/磁力/in_stock）")
+    async def get_kura_articles(
+        keyword: str = "", website: str = "", section: str = "", category: str = "",
+        date_range: str = "", page: int = Query(1, ge=1),
+        page_size: Optional[int] = Query(None, ge=1, le=200),
+    ) -> Dict[str, Any]:
+        return await engine.search_kura(
+            keyword=keyword, website=website, section=section, category=category,
+            date_range=date_range, page=page, page_size=page_size,
+        )
+
+    @router.post("/kura/push", operation_id=f"plugins.{PLUGIN_ID}.kura.push", summary="推送 Kura 条目下载（manul，成功即已下发）")
+    async def post_kura_push(body: KuraPushBody) -> Dict[str, Any]:
+        if body.article_id is None or str(body.article_id).strip() == "":
+            raise HTTPException(400, "缺少 article_id")
+        return await engine.push_kura_download(body.article_id, downloader=body.downloader, save_path=body.save_path)
+
+    @router.post("/kura/test", operation_id=f"plugins.{PLUGIN_ID}.kura.test", summary="测试 Kura 连通性与 API Key")
+    async def post_test_kura(body: Optional[TestKuraBody] = None) -> Dict[str, Any]:
+        return await engine.test_kura_connection(body.model_dump(exclude_none=True) if body else None)
+
+    @router.get("/kura/categories", operation_id=f"plugins.{PLUGIN_ID}.kura.categories", summary="Kura 网站/分区/分类筛选项")
+    async def get_kura_categories() -> Dict[str, Any]:
+        return await engine.get_kura_categories()
 
     @router.get("/libraries", operation_id=f"plugins.{PLUGIN_ID}.libraries.list", summary="列出 MovieClaw video 媒体库与诊断状态")
     async def get_libraries() -> List[Dict[str, Any]]:

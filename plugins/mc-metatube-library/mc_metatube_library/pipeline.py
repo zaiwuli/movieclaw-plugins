@@ -23,6 +23,13 @@ import httpx
 from pydantic import BaseModel, Field
 
 from .gfriends import DEFAULT_GFRIENDS_BASE_URL, GfriendsClient, normalize_base_url
+from .kura import (
+    DEFAULT_KURA_BASE_URL,
+    DEFAULT_KURA_DOWNLOADER,
+    DEFAULT_KURA_PAGE_SIZE,
+    DEFAULT_KURA_SAVE_PATH,
+    KuraClient,
+)
 from .mappings import (
     DEFAULT_ACTOR_MAPPING_URL,
     DEFAULT_GENRE_MAPPING_URL,
@@ -53,7 +60,7 @@ from .parser import extract_code, normalize_manual_code, safe_work_id
 from .storage import SplitKeyStorage
 
 PLUGIN_ID = "mc-metatube-library"
-VERSION = "0.1.16"
+VERSION = "0.2.0"
 JOB_TYPE_SYNC = f"{PLUGIN_ID}:sync"
 OVERVIEW_TTL_SECONDS = 60.0
 MISSING_STREAK_THRESHOLD = 3
@@ -96,6 +103,14 @@ class PluginSettings(BaseModel):
         default=DEFAULT_GFRIENDS_BASE_URL,
         description="Gfriends Filetree.json 与头像仓库镜像基地址",
     )
+    kura_base_url: str = Field(
+        default=DEFAULT_KURA_BASE_URL,
+        description="Kura 藏经阁后端地址（WSL2/NAS 内用局域网 IP，禁用 127.0.0.1）",
+    )
+    kura_api_key: str = Field(default="", description="Kura API Key（X-API-Key，加密保存）")
+    kura_downloader: str = Field(default=DEFAULT_KURA_DOWNLOADER, description="Kura 推送下载器（默认 clouddrive / CD2）")
+    kura_save_path: str = Field(default=DEFAULT_KURA_SAVE_PATH, description="Kura 保存路径模板（后端展开 {section}/{category} 等）")
+    kura_page_size: int = Field(default=DEFAULT_KURA_PAGE_SIZE, ge=1, le=200, description="Kura 资料库每页条数")
     metatube_avatar_fallback: bool = Field(
         default=False,
         description="Gfriends 未命中时允许回退 MetaTube 检索演员头像（默认关闭以提速）",
@@ -356,6 +371,87 @@ class MetaTubeEngine:
             self._sync_locks[mc_library_id] = lock
         return lock
 
+    # ---- Kura 资料库（藏经阁选片推送） ----
+    def _make_kura_client(self, cfg: PluginSettings) -> KuraClient:
+        # Kura 固定直连自建客户端（trust_env=False），不复用宿主 transport、不走全局代理
+        return KuraClient(
+            cfg.kura_base_url,
+            api_key=cfg.kura_api_key,
+            timeout=cfg.timeout_seconds,
+            max_retries=max(0, min(int(cfg.max_retries), 2)),
+        )
+
+    async def _kura_cfg(self, override: Optional[Dict[str, Any]] = None) -> PluginSettings:
+        cfg = await self.get_settings()
+        if override:
+            data = cfg.model_dump()
+            for k, v in override.items():
+                if v is not None and not (k == "kura_api_key" and str(v).strip() == "***"):
+                    data[k] = v
+            cfg = PluginSettings(**data)
+        return cfg
+
+    async def search_kura(
+        self,
+        *,
+        website: str = "",
+        keyword: str = "",
+        section: str = "",
+        category: str = "",
+        date_range: str = "",
+        page: int = 1,
+        page_size: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        cfg = await self.get_settings()
+        client = self._make_kura_client(cfg)
+        try:
+            result = await client.search_articles(
+                website=website, keyword=keyword, section=section, category=category,
+                date_range=date_range, page=page,
+                page_size=page_size if page_size else cfg.kura_page_size,
+                pushed_ids=getattr(self, "_kura_pushed", set()),
+            )
+        finally:
+            await client.aclose()
+        result["has_more"] = result["page"] * result["page_size"] < result["total"]
+        return result
+
+    async def push_kura_download(
+        self, article_id: Any, *, downloader: Optional[str] = None, save_path: Optional[str] = None
+    ) -> Dict[str, Any]:
+        cfg = await self.get_settings()
+        client = self._make_kura_client(cfg)
+        try:
+            result = await client.push_download(
+                article_id,
+                downloader=downloader if downloader else cfg.kura_downloader,
+                save_path=save_path if save_path else cfg.kura_save_path,
+            )
+        finally:
+            await client.aclose()
+        if not hasattr(self, "_kura_pushed"):
+            self._kura_pushed = set()
+        self._kura_pushed.add(str(article_id))
+        result["pushed"] = True
+        await self.storage.append_log("info", f"已推送 Kura 条目 #{article_id} 至 {result['downloader']} 下载")
+        return result
+
+    async def test_kura_connection(self, override: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        cfg = await self._kura_cfg(override)
+        client = self._make_kura_client(cfg)
+        try:
+            return await client.test_connection()
+        finally:
+            await client.aclose()
+
+    async def get_kura_categories(self) -> Dict[str, Any]:
+        cfg = await self.get_settings()
+        client = self._make_kura_client(cfg)
+        try:
+            return await client.categories()
+        finally:
+            await client.aclose()
+
     # ---- Settings & Aliases ----
     async def get_settings(self) -> PluginSettings:
         raw = await self.storage.get_settings_raw()
@@ -368,6 +464,8 @@ class MetaTubeEngine:
         data = cfg.model_dump()
         data["has_token"] = bool(cfg.metatube_token)
         data["metatube_token"] = "***" if cfg.metatube_token else ""
+        data["has_kura_key"] = bool(cfg.kura_api_key)
+        data["kura_api_key"] = "***" if cfg.kura_api_key else ""
         if cfg.proxy and "@" in cfg.proxy:
             data["proxy_masked"] = True
         else:
@@ -380,7 +478,7 @@ class MetaTubeEngine:
         for k, v in patch.items():
             if v is None:
                 continue
-            if k == "metatube_token" and str(v).strip() == "***":
+            if k in ("metatube_token", "kura_api_key") and str(v).strip() == "***":
                 continue
             merged[k] = v
         merged["mapping_lang"] = normalize_mapping_lang(str(merged.get("mapping_lang") or "zh_cn"))
