@@ -1,0 +1,13 @@
+{
+  "name": "云盘追更",
+  "short_name": "云盘追更",
+  "start_url": ".",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "type": "image/svg+xml",
+      "purpose": "monochrome"
+    }
+  ]
+}

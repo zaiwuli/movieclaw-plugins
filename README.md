@@ -29,6 +29,7 @@
 | 插件 ID | 名称 | 当前版本 | 分类 | 说明 |
 | --- | --- | --- | --- | --- |
 | [`wecom-bot`](plugins/wecom-bot/) | 企业微信交互直推 | `2.3.7` | `messaging` | 企业微信自建应用直推，支持入库、播放、上传文件名和中文模板。 |
+| [`yunpan-sub`](plugins/yunpan-sub/) | 云盘追更 | `0.19.0` | `tools` | 115 影视追更与自动分库，支持影巢代理一键授权、分季缺集矩阵与熔断自愈。 |
 | [`mc-metatube-library`](plugins/mc-metatube-library/) | MetaTube 影音刮削墙 | `0.1.13` | `library` | 统一对接原生 video 库的 MetaTube 并发刮削与私密海报墙插件。 |
 
 ## 本地打包与发版
