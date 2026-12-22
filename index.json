@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-22T00:08:50Z",
+  "generated_at": "2026-12-22T00:28:50Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -277,85 +277,6 @@
               "url": "https://github.com/movieclaw/movieclaw-plugins/releases/download/cast-cn-v0.3.3/cast-cn-0.3.3.mcplugin",
               "sha256": "8f1fef76517e66390bbb1c1f8c2b739e0184c2cfafd863761f01877b84c58311",
               "size": 47333
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cd2-115-sub",
-      "name": "115 云盘追更订阅 (CD2)",
-      "summary": "基于 CloudDrive2 Token 的 115 影视追更订阅（原生分库、防串片、待确认收件箱与可选洗版）",
-      "description": "基于 CloudDrive2 API Token（零本地 FUSE 挂载、可选 115 扫码/Cookie）的 MovieClaw 115 影视追更插件。原生对接 MovieClaw 收藏范围自动分库、同名动漫/真人剧四道防串片防线、待确认收件箱安全兜底、单季隔离/多季分流与可选洗版。",
-      "category": "tools",
-      "author": {
-        "name": "zaiwuli",
-        "url": "https://github.com/zaiwuli"
-      },
-      "homepage": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/cd2-115-sub",
-      "repository": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/cd2-115-sub",
-      "license": "MIT",
-      "origin": "community",
-      "icon": {
-        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/cd2-115-sub/icon.svg",
-        "sha256": "e287703193cb05f2ca5488f1403c0a0586bfeefe3c0e4ad0c49184b2f5f1379f",
-        "size": 1514
-      },
-      "screenshots": [],
-      "deprecated": null,
-      "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 1,
-      "latest": "0.2.0",
-      "latest_stable": "0.2.0",
-      "versions": [
-        {
-          "version": "0.2.0",
-          "prerelease": false,
-          "released_at": "2026-12-18T06:44:05Z",
-          "yanked": null,
-          "notes": "- **根治自动分库错配与零下载器路由**：\n  - 优先调用 MovieClaw 原生 `subscriptions.preview-download-routing` 按唯一 `tmdb_id` 计算目标媒体库、收藏范围命中状态（`route_matched`）、路由理由（`route_reason`）与标准目录名（`entry_dir`），在零下载器（纯 CD2）环境下也能稳定分库。\n  - 修复 `dl.resolve-target` 回退保护（拒绝不同 `tmdb_id` 错配，绝不盲取候选首位），并将最终兜底顺序收紧为 `is_default=True` → 无 `match_rules` 同类型库 → 同类型库。\n  - 修复 `PUT /subscriptions/{sub_id}` 切回自动分库（`library_id: null`）即时重算、优先选取 `cloud_folders` 中 `is_primary=True` 并兼容 `primary_root`、复用 `entry_dir` 对齐 MovieClaw 命名模板、修复详情面板集数显示为 `\"ES01E01\"` 的 bug。\n  - 新增 `POST /preview-route` 实时路径预演接口，并在新建订阅栏（`#dock`）与内联详情面板（`#subDetailPanel`）实时展示「目标库 + 路由徽标 + 最终 CD2 落盘路径 + 映射/挂载标红预警」。\n- **同名动漫 / 真人剧防串片（4 道防线）**：\n  - `/search-title` 与海报墙自动标注 `动漫` / `剧集` / `电影` 与 `同名注意区分` 提示，订阅持久化 `is_anime`、`has_homonym_conflict`、`include_keywords`、`exclude_keywords`。\n  - 后台追更串联 4 道防线：① 年份偏差 >1 年强校验；② 动漫 ↔ 真人双向特征词互斥；③ 转存前拉取 115 `share/snap` 真实文件列表复核防标题欺诈；④ 包含/排除关键词与同名模糊资源拦截，并输出结构化跳过统计 `last_stats` 到详情面板。\n- **`/deliver` 置信度门控与内联「待确认收件箱」（方案 A）**：\n  - 修复 `/deliver` 误调不存在的 `media.search` 问题，改用 `search.titles` 字典传参；升级统一片名清洗引擎（保护《2012》《1917》《银翼杀手 2049》片名内年份、过滤虚假《频道名》、中英别名拆解、纯 115 链接免 Cookie `share/snap` 反推、多部合集包拦截）。\n  - 同名歧义（如动漫 vs 真人剧）、低置信度或合集包绝不静默入库，直接落入内联毛玻璃「待确认收件箱」（`GET /inbox`、`POST /inbox/{id}/confirm`、`DELETE /inbox/{id}`）并触发 `cd2-115-sub.pending` 通知。\n- **多季隔离、实盘查重、可选洗版与存储/TG 健壮性（P1）**：\n  - 剧集订阅默认强隔离其他季（`allow_multi_season=False`），开启多季开关后按每个视频解析出的真实季号动态分入 `Season 01 / Season 02 / ...`。\n  - 入库前扫描 CD2 目标目录实盘查重、默认过滤 S00/OVA/SP 特别篇、支持单轮转存配额限流 `max_transfer_per_sync` 与 `#code` 提取码格式；新增轻量纯 Python 规格打分与可选 `best_version` 洗版（默认关闭，先搬新再安全删旧）。\n  - `PLUGIN_DATA` 拆分为订阅分键（`sub_<id>`）与 TG 分频道键（`tg_ch_<ch>`），自动平滑迁移旧版 `subscriptions_v1` / `tg_cache_v1`，彻底消除 64KB 单键溢出与并发覆盖风险。\n  - TG 频道支持 4 级自动抓中文名（7 天缓存 TTL）+ 三层优先级保护手动备注（`用户名=自定义中文名`），新增 `POST /settings/test-tg` 一键测速。\n",
-          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/cd2-115-sub-v0.2.0",
-          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/cd2-115-sub-v0.2.0/plugins/cd2-115-sub",
-          "readme": {
-            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/cd2-115-sub-v0.2.0/plugins/cd2-115-sub/README.md",
-            "sha256": "f129b1e4db30271a91c2d16fcfbe2dc812430b0e8bf5805260e67873f19524a5",
-            "size": 3048
-          },
-          "runtime": "process",
-          "sdk": "^1.1",
-          "requires": {
-            "host-ops": "^1.0",
-            "plugin-data": "^1.0",
-            "plugin-routes": "^1.0",
-            "plugin-events": "^1.0",
-            "scheduled-tasks": "^1.1"
-          },
-          "platforms": [
-            "any"
-          ],
-          "permissions": {
-            "operations": [
-              "search.titles",
-              "discover.get-title-details",
-              "subscriptions.preview-download-routing",
-              "dl.resolve-target",
-              "library.list",
-              "library.scan.start"
-            ],
-            "paths": [],
-            "network": true,
-            "callbacks": [],
-            "events": []
-          },
-          "web": true,
-          "dependencies": null,
-          "artifacts": [
-            {
-              "platform": "any",
-              "filename": "cd2-115-sub-0.2.0.mcplugin",
-              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/cd2-115-sub-v0.2.0/cd2-115-sub-0.2.0.mcplugin",
-              "sha256": "50f1848aa877c642d093ea7d13335999ca1a575251febf708c2e4c454aa93117",
-              "size": 109747
             }
           ]
         }
@@ -1541,7 +1462,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 0,
+      "downloads": 1,
       "latest": "1.0.0",
       "latest_stable": "1.0.0",
       "versions": [
@@ -1606,7 +1527,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 0,
+      "downloads": 1,
       "latest": "1.0.0",
       "latest_stable": "1.0.0",
       "versions": [
