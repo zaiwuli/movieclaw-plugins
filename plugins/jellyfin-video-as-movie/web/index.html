@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>其他库适配爆米花 · MovieClaw</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg: #0f1115;
+      --card: #181c24;
+      --border: #2a3140;
+      --text: #eef2f8;
+      --muted: #98a2b3;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; font-weight: 650; }
+    .sub { margin: 0; color: var(--muted); font-size: 13px; }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .row:last-child { border-bottom: none; }
+    .label { color: var(--muted); font-size: 13px; }
+    .val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill.on { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+    .pill.off { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+    .pill.err { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+    .actions { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+    button {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-on { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-on:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-off { background: transparent; color: var(--text); }
+    .btn-off:hover:not(:disabled) { background: rgba(255,255,255,0.06); }
+    .msg { margin-top: 12px; font-size: 13px; color: var(--muted); min-height: 20px; }
+    .msg.error { color: var(--err); }
+    ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+    li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>其他库适配爆米花（Jellyfin 兼容层）</h1>
+      <p class="sub">仅在 Jellyfin 兼容层将「其他（video / local）」媒体库对外上报为 <code>movies / Movie</code>，不改变 MovieClaw 内部库类型，零刮削、即时生效、跨热更新自动保持。</p>
+      <div class="actions">
+        <button id="btn-on" class="btn-on" type="button">一键开启</button>
+        <button id="btn-off" class="btn-off" type="button">一键关闭（恢复默认）</button>
+        <button id="btn-refresh" class="btn-off" type="button">刷新状态</button>
+      </div>
+      <div id="msg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <div class="row"><span class="label">当前开关状态</span><span id="st-enabled" class="pill off">加载中…</span></div>
+      <div class="row"><span class="label">底层符号兼容检测</span><span id="st-compat" class="pill off">加载中…</span></div>
+      <div class="row"><span class="label">Jellyfin CollectionType</span><span id="st-col" class="val">-</span></div>
+      <div class="row"><span class="label">Jellyfin 条目 Type（profile / catalog）</span><span id="st-type" class="val">-</span></div>
+      <div class="row"><span class="label">MovieClaw 内部自动刮削（scraped）</span><span id="st-scraped" class="val">-</span></div>
+    </div>
+
+    <div class="card">
+      <div class="label" style="color: var(--text); font-weight: 600;">使用说明</div>
+      <ul>
+        <li>开启后无需重启 MovieClaw，在「网易爆米花」下拉刷新或重新进入媒体源即可看到「其他」库。</li>
+        <li>MovieClaw 内部仍保持 <code>kind=video, source=local, scraped=False</code>，不会对私人影片发起 TMDB 刮削。</li>
+        <li>插件与配置位于持久化数据卷，MovieClaw 热更新或升级镜像后会自动按当前开关状态恢复；如需彻底停用，可点「一键关闭」或在「设置 → 插件」中停用/卸载。</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "/api/v1/plugins/jellyfin-video-as-movie";
+    const $ = (id) => document.getElementById(id);
+
+    function setBusy(busy) {
+      $("btn-on").disabled = busy;
+      $("btn-off").disabled = busy;
+      $("btn-refresh").disabled = busy;
+    }
+
+    function render(data) {
+      const enabledEl = $("st-enabled");
+      enabledEl.textContent = data.applied ? "已开启（生效中）" : (data.enabled ? "已开启（未生效）" : "已关闭");
+      enabledEl.className = "pill " + (data.applied ? "on" : (data.enabled && !data.compatible ? "err" : "off"));
+
+      const compatEl = $("st-compat");
+      compatEl.textContent = data.compatible ? "正常（兼容当前版本）" : ("需适配：" + (data.compat_error || "符号变更"));
+      compatEl.className = "pill " + (data.compatible ? "on" : "err");
+
+      const cur = data.current || {};
+      $("st-col").textContent = cur.jellyfin_collection ?? "-";
+      $("st-type").textContent = (cur.jellyfin_type ?? "-") + " / " + (cur.catalog_item_type ?? "-");
+      $("st-scraped").textContent = cur.internal_scraped === false ? "false（零刮削）" : String(cur.internal_scraped ?? "-");
+    }
+
+    async function loadStatus() {
+      setBusy(true);
+      $("msg").className = "msg";
+      $("msg").textContent = "正在读取状态…";
+      try {
+        const res = await fetch(API_BASE + "/status", { credentials: "same-origin" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        render(data);
+        $("msg").textContent = "状态已更新";
+      } catch (err) {
+        $("msg").className = "msg error";
+        $("msg").textContent = "读取状态失败：" + err.message;
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function setToggle(enabled) {
+      setBusy(true);
+      $("msg").className = "msg";
+      $("msg").textContent = enabled ? "正在开启映射…" : "正在恢复默认…";
+      try {
+        const res = await fetch(API_BASE + "/toggle", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        render(data);
+        $("msg").textContent = enabled ? "已开启并立即生效，请在爆米花下拉刷新媒体库。" : "已关闭并立即恢复为默认 homevideos / Video。";
+      } catch (err) {
+        $("msg").className = "msg error";
+        $("msg").textContent = "操作失败：" + err.message;
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    $("btn-on").addEventListener("click", () => setToggle(true));
+    $("btn-off").addEventListener("click", () => setToggle(false));
+    $("btn-refresh").addEventListener("click", loadStatus);
+    loadStatus();
+  </script>
+</body>
+</html>

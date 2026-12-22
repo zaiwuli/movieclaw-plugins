@@ -1,0 +1,9 @@
+{
+  "author": "zaiwuli",
+  "author_url": "https://github.com/zaiwuli",
+  "license": "MIT",
+  "origin": "community",
+  "category": "storage",
+  "summary": "让 115 等网盘上传任务优先完成秒传文件，慢传文件自动延后",
+  "icon": "web/icon.svg"
+}

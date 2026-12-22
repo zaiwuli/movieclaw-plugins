@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>网盘秒传优先 · MovieClaw</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg: #0f1115;
+      --card: #181c24;
+      --border: #2a3140;
+      --text: #eef2f8;
+      --muted: #98a2b3;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; font-weight: 650; }
+    .sub { margin: 0; color: var(--muted); font-size: 13px; }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .row:last-child { border-bottom: none; }
+    .label { color: var(--muted); font-size: 13px; }
+    .val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill.on { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+    .pill.off { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+    .pill.err { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    button {
+      border: 1px solid var(--border);
+      background: #232936;
+      color: var(--text);
+      padding: 9px 15px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+    }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.primary:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .msg { margin-top: 12px; font-size: 13px; color: var(--muted); min-height: 20px; }
+    .msg.error { color: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>网盘秒传优先（drive-rapid-first）</h1>
+      <p class="sub">先扫描并秒传所有命中文件，未命中秒传的慢传大文件自动延后并跨库让路；跨热更新自动保持，不修改核心代码。</p>
+      <div class="actions">
+        <button id="btn-on" class="primary">开启秒传优先</button>
+        <button id="btn-off">恢复原生顺序</button>
+        <button id="btn-reset">重置本轮已扫库记录</button>
+        <button id="btn-refresh">刷新状态</button>
+      </div>
+      <div id="msg" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span class="label">生效状态</span>
+        <span id="st-enabled" class="pill off">读取中…</span>
+      </div>
+      <div class="row">
+        <span class="label">宿主兼容性</span>
+        <span id="st-compat" class="pill off">检测中…</span>
+      </div>
+      <div class="row">
+        <span class="label">累计命中秒传 / 延后慢传</span>
+        <span id="st-stats" class="val">-</span>
+      </div>
+      <div class="row">
+        <span class="label">累计跨库让路 / 执行次数</span>
+        <span id="st-yield" class="val">-</span>
+      </div>
+      <div class="row">
+        <span class="label">本轮已完成秒传扫描的库 ID</span>
+        <span id="st-swept" class="val">-</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "/api/v1/plugins/drive-rapid-first";
+    const $ = (id) => document.getElementById(id);
+    const buttons = ["btn-on", "btn-off", "btn-reset", "btn-refresh"].map($);
+
+    function setBusy(busy) {
+      buttons.forEach((b) => { b.disabled = busy; });
+    }
+
+    function render(data) {
+      const enabledEl = $("st-enabled");
+      if (data.applied) {
+        enabledEl.textContent = "已生效（秒传优先）";
+        enabledEl.className = "pill on";
+      } else if (data.native_supported) {
+        enabledEl.textContent = "已退让（宿主原生支持）";
+        enabledEl.className = "pill on";
+      } else if (data.enabled && !data.compatible) {
+        enabledEl.textContent = "安全降级（待适配）";
+        enabledEl.className = "pill err";
+      } else {
+        enabledEl.textContent = "已关闭（原生顺序）";
+        enabledEl.className = "pill off";
+      }
+
+      const compatEl = $("st-compat");
+      compatEl.textContent = data.compatible
+        ? "正常（兼容当前版本）"
+        : (data.compat_error || "不兼容，已安全降级");
+      compatEl.className = "pill " + (data.compatible || data.native_supported ? "on" : "err");
+
+      const st = data.stats || {};
+      $("st-stats").textContent = `${st.rapid_hits ?? 0} 秒传 / ${st.deferred_slow_events ?? 0} 延后`;
+      $("st-yield").textContent = `${st.cross_library_yields ?? 0} 次让路 / ${st.runs ?? 0} 次执行`;
+      const swept = data.rapid_swept_libraries || [];
+      $("st-swept").textContent = swept.length ? swept.join(", ") : "无";
+    }
+
+    async function loadStatus() {
+      setBusy(true);
+      $("msg").className = "msg";
+      $("msg").textContent = "正在读取状态…";
+      try {
+        const res = await fetch(API_BASE + "/status", { credentials: "same-origin" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        render(await res.json());
+        $("msg").textContent = "状态已更新";
+      } catch (err) {
+        $("msg").className = "msg error";
+        $("msg").textContent = "读取状态失败：" + err.message;
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function setToggle(enabled) {
+      setBusy(true);
+      $("msg").className = "msg";
+      $("msg").textContent = enabled ? "正在开启秒传优先…" : "正在恢复原生顺序…";
+      try {
+        const res = await fetch(API_BASE + "/toggle", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled }),
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        render(await res.json());
+        $("msg").textContent = enabled
+          ? "已开启：新启动的上传任务将自动执行秒传优先与跨库让路。"
+          : "已关闭：新启动的上传任务将按 MovieClaw 原生顺序执行。";
+      } catch (err) {
+        $("msg").className = "msg error";
+        $("msg").textContent = "操作失败：" + err.message;
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function resetSwept() {
+      setBusy(true);
+      $("msg").className = "msg";
+      try {
+        const res = await fetch(API_BASE + "/reset-swept", {
+          method: "POST",
+          credentials: "same-origin",
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        render(data);
+        $("msg").textContent = `已重置 ${data.cleared ?? 0} 个库的已扫标记。`;
+      } catch (err) {
+        $("msg").className = "msg error";
+        $("msg").textContent = "重置失败：" + err.message;
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    $("btn-on").addEventListener("click", () => setToggle(true));
+    $("btn-off").addEventListener("click", () => setToggle(false));
+    $("btn-reset").addEventListener("click", resetSwept);
+    $("btn-refresh").addEventListener("click", loadStatus);
+    loadStatus();
+  </script>
+</body>
+</html>

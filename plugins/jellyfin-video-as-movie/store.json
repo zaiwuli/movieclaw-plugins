@@ -1,0 +1,9 @@
+{
+  "author": "zaiwuli",
+  "author_url": "https://github.com/zaiwuli",
+  "license": "MIT",
+  "origin": "community",
+  "category": "library",
+  "summary": "在 Jellyfin 兼容层将其他库映射为电影库，适配网易爆米花",
+  "icon": "web/icon.svg"
+}
