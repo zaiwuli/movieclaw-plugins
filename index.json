@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-21T14:28:45Z",
+  "generated_at": "2026-12-22T00:05:02Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1514,6 +1514,136 @@
               "url": "https://github.com/movieclaw/movieclaw-plugins/releases/download/douban-wish-v1.1.0/douban-wish-1.1.0.mcplugin",
               "sha256": "c61903dfd69f75c50eb2598666f4f5ef6a0680df37e5bc27bb61fe290f3af954",
               "size": 24223
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drive-rapid-first",
+      "name": "网盘秒传优先",
+      "summary": "让 115 等网盘上传任务优先完成秒传文件，慢传文件自动延后",
+      "description": "让 115 等网盘上传任务优先扫描并完成全库可秒传文件，未命中秒传的慢传大文件自动延后并跨库让路，避免单文件慢传阻塞热门片源上云；支持网页一键开关、跨热更新自动保持、接口变更时自动安全降级。",
+      "category": "storage",
+      "author": {
+        "name": "zaiwuli",
+        "url": "https://github.com/zaiwuli"
+      },
+      "homepage": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/drive-rapid-first",
+      "repository": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/drive-rapid-first",
+      "license": "MIT",
+      "origin": "community",
+      "icon": {
+        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/drive-rapid-first/web/icon.svg",
+        "sha256": "dbcdc490b4b74f65b729c6d9e50a13515bb61261aca0bc33838ffe8d7d30359b",
+        "size": 260
+      },
+      "screenshots": [],
+      "deprecated": null,
+      "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
+      "downloads": 0,
+      "latest": "1.0.0",
+      "latest_stable": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "prerelease": false,
+          "released_at": "2026-12-22T00:04:54Z",
+          "yanked": null,
+          "notes": "- 初始版本：让 115 等网盘上传任务优先扫描并完成全库可秒传文件，未命中秒传的慢传大文件自动延后并跨库让路，避免单文件慢传阻塞热门片源上云。\n- 支持网页一键开关、跨热更新自动保持、接口变更时自动安全降级。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/drive-rapid-first-v1.0.0",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/drive-rapid-first-v1.0.0/plugins/drive-rapid-first",
+          "readme": null,
+          "runtime": "inline",
+          "sdk": "^1.0",
+          "requires": {
+            "plugin-routes": "^1.0",
+            "plugin-data": "^1.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [],
+            "paths": [],
+            "network": false,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "drive-rapid-first-1.0.0.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/drive-rapid-first-v1.0.0/drive-rapid-first-1.0.0.mcplugin",
+              "sha256": "973fa0f34818d76b3d5fbbe3dcde000fa2953c0cdd9648ad84173786ba2cefff",
+              "size": 10537
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jellyfin-video-as-movie",
+      "name": "其他库适配爆米花",
+      "summary": "在 Jellyfin 兼容层将其他库映射为电影库，适配网易爆米花",
+      "description": "仅在 Jellyfin 兼容层将「其他（video/local）」媒体库对外映射为 movies / Movie，使网易爆米花等客户端正常展示和播放私人库；MovieClaw 内部仍保持其他库与零刮削，支持网页一键开关、即时生效且跨热更新自动保持。",
+      "category": "library",
+      "author": {
+        "name": "zaiwuli",
+        "url": "https://github.com/zaiwuli"
+      },
+      "homepage": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/jellyfin-video-as-movie",
+      "repository": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/jellyfin-video-as-movie",
+      "license": "MIT",
+      "origin": "community",
+      "icon": {
+        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/jellyfin-video-as-movie/web/icon.svg",
+        "sha256": "0435cc2325b207d438b78223b31addebb713067161e58b924084ef64d8571f64",
+        "size": 366
+      },
+      "screenshots": [],
+      "deprecated": null,
+      "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
+      "downloads": 0,
+      "latest": "1.0.0",
+      "latest_stable": "1.0.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "prerelease": false,
+          "released_at": "2026-12-22T00:04:58Z",
+          "yanked": null,
+          "notes": "- 初始版本：仅在 Jellyfin 兼容层将「其他（video/local）」媒体库对外映射为 `movies / Movie`，使网易爆米花等客户端正常展示和播放私人库。\n- MovieClaw 内部仍保持其他库与零刮削，支持网页一键开关、即时生效且跨热更新自动保持。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/jellyfin-video-as-movie-v1.0.0",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/jellyfin-video-as-movie-v1.0.0/plugins/jellyfin-video-as-movie",
+          "readme": null,
+          "runtime": "inline",
+          "sdk": "^1.0",
+          "requires": {
+            "plugin-routes": "^1.0",
+            "plugin-data": "^1.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [],
+            "paths": [],
+            "network": false,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "jellyfin-video-as-movie-1.0.0.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/jellyfin-video-as-movie-v1.0.0/jellyfin-video-as-movie-1.0.0.mcplugin",
+              "sha256": "7d745f08ecb7cc278c79f6de8e5163efa7247e6662b5637f8a7d2a4d7af6b496",
+              "size": 6727
             }
           ]
         }
