@@ -1,9 +1,0 @@
-{
-  "author": "zaiwuli",
-  "author_url": "https://github.com/zaiwuli",
-  "license": "MIT",
-  "origin": "community",
-  "category": "tools",
-  "summary": "基于 CloudDrive2 Token 的 115 影视追更订阅（原生分库、防串片、待确认收件箱与可选洗版）",
-  "icon": "icon.svg"
-}

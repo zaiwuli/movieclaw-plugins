@@ -29,7 +29,6 @@
 | 插件 ID | 名称 | 当前版本 | 分类 | 说明 |
 | --- | --- | --- | --- | --- |
 | [`wecom-bot`](plugins/wecom-bot/) | 企业微信交互直推 | `2.3.7` | `messaging` | 企业微信自建应用直推，支持入库、播放、上传文件名和中文模板。 |
-| [`cd2-115-sub`](plugins/cd2-115-sub/) | 115 云盘追更订阅 (CD2) | `0.2.0` | `tools` | 基于 CloudDrive2 Token 的 115 影视追更订阅（原生分库、防串片、待确认收件箱与可选洗版）。 |
 | [`mc-metatube-library`](plugins/mc-metatube-library/) | MetaTube 影音刮削墙 | `0.1.13` | `library` | 统一对接原生 video 库的 MetaTube 并发刮削与私密海报墙插件。 |
 
 ## 本地打包与发版
