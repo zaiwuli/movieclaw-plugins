@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-22T02:55:22Z",
+  "generated_at": "2026-12-22T02:57:11Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -5375,6 +5375,90 @@
               "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/wecom-bot-v2.3.7/wecom-bot-2.3.7.mcplugin",
               "sha256": "38dfc7a7cab51c53895aebd9a2e6e829606b896ab42a0e9f9776c2e19510acf7",
               "size": 193511
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "yunpan-sub",
+      "name": "云盘追更",
+      "summary": "115 影视追更与自动分库，支持影巢代理一键授权、分季缺集矩阵与熔断自愈",
+      "description": "基于 CloudDrive2 API Token（零本地 FUSE 挂载、可选 115 扫码/Cookie）的 MovieClaw 115 影视追更插件。原生对接 MovieClaw 收藏范围自动分库、同名动漫/真人剧四道防串片防线、待确认收件箱安全兜底、单季隔离/多季分流、只读预演、分季缺集矩阵、单集定向检查、批量管理、六项体检、可选洗版、手选库保护、24 小时追更动态与片源熔断自愈。",
+      "category": "tools",
+      "author": {
+        "name": "community",
+        "url": "https://github.com/zaiwuli"
+      },
+      "homepage": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/yunpan-sub",
+      "repository": "https://github.com/zaiwuli/movieclaw-plugins/tree/main/plugins/yunpan-sub",
+      "license": "MIT",
+      "origin": "community",
+      "icon": {
+        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/yunpan-sub/web/icon.svg",
+        "sha256": "8fa8f0d8f2fa0253ac521400f5c150168f58fb5d6bd57648211f528e6bfaa475",
+        "size": 475
+      },
+      "screenshots": [],
+      "deprecated": null,
+      "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
+      "downloads": 0,
+      "latest": "0.19.0",
+      "latest_stable": "0.19.0",
+      "versions": [
+        {
+          "version": "0.19.0",
+          "prerelease": false,
+          "released_at": "2026-12-22T02:56:05Z",
+          "yanked": null,
+          "notes": "- **整体布局与手机端体验重构**：\n  - **手机端底部原生 5 格固定导航栏**：`≤760px` 自动切换为底部毛玻璃 5 列固定 Tab 栏（`追更 / 分流 / 搜片 / 片源 / 设置`），彻底消除旧版 `2+2+1` 折行占屏；Toast 自动抬高避让底栏，底部安全区适配 `env(safe-area-inset-bottom)`；桌面端保持顶部完整分段导航不变。\n  - **顶部状态栏单行瘦身**：手机端 `.health` 状态胶囊条改为单行横向顺滑滑动（含 CD2、七项体检、来源徽章、联动插件胶囊与 RE0 额度），永不再堆叠成 3~4 行，手机首屏直省约 260px。\n  - **首屏直达订阅海报墙**：将「我的订阅」海报墙提到首页最前、「追更动态」移至下方并支持原生折叠；手机端状态筛选胶囊单行横向滑动。\n  - **数据源与授权主次重排 + 低频收纳**：影巢卡片将高频的「一键授权 / 立即签到 / 账号状态 / 自动签到」置顶，低频的「自定义代理」「MoviePilot 导入 / 手动填写」收纳进清晰折叠块；「连接状态与七项体检」和低频来源（Nullbr / PanSou）支持按需折叠展开（点击体检自动展开）。\n  - **MC 智能分流 & 设置页手机端规整**：MC 分流顶栏 4 按钮手机端排成整齐 `2×2` 网格；系统设置底部保存按钮手机端双列等宽好按。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/yunpan-sub-v0.19.0",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/yunpan-sub-v0.19.0/plugins/yunpan-sub",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/yunpan-sub-v0.19.0/plugins/yunpan-sub/README.md",
+            "sha256": "2b3d922b2274f08dbce4615b864b7b62f3a62b3b2224ab645b4810b4052f0793",
+            "size": 17658
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-events": "^1.0",
+            "scheduled-tasks": "^1.1"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "search.titles",
+              "discover.get-title-details",
+              "subscriptions.preview-download-routing",
+              "subscriptions.list",
+              "subscriptions.get",
+              "subscriptions.set-tracking-state",
+              "subscriptions.list-active-downloads",
+              "subscriptions.search-missing-resources",
+              "dl.resolve-target",
+              "library.list",
+              "library.scan.start"
+            ],
+            "paths": [],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "yunpan-sub-0.19.0.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/yunpan-sub-v0.19.0/yunpan-sub-0.19.0.mcplugin",
+              "sha256": "051bfdfc1f40130d5f1cdd9a2da1763f1935f9d75d9eb2bfdccc7cac3c4b7f07",
+              "size": 219824
             }
           ]
         }
