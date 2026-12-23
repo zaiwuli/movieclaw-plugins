@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-23T05:03:53Z",
+  "generated_at": "2026-12-23T05:25:35Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1666,9 +1666,69 @@
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
       "downloads": 11,
-      "latest": "0.2.1",
-      "latest_stable": "0.2.1",
+      "latest": "0.2.2",
+      "latest_stable": "0.2.2",
       "versions": [
+        {
+          "version": "0.2.2",
+          "prerelease": false,
+          "released_at": "2026-12-23T05:25:27Z",
+          "yanked": null,
+          "notes": "- **Kura 推送下载改为匹配 Kura 后端下载规则**：\n  - `kura.py` 与 `/kura/push` 改为调用 `GET /api/v1/articles/download?article_id=<id>`（不再调用 `/api/v1/articles/download/manul`，也不再传递 `downloader` / `save_path`），直接由 Kura 后端根据其 `Rule` 规则选择下载器与保存路径。\n  - 移除前端设置页的 `下载器`（`cfgKuraDownloader`）与 `保存路径模板`（`cfgKuraSavePath`）输入框；历史 `settings_v1` 若含该字段仍可兼容读取、不报错。\n  - 在「Kura 藏经阁资料库配置」卡片底部新增 **「保存 Kura 设置」** 主按钮，与「测试 Kura 连接」并排，保存后原地微反馈并写入运行日志。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/mc-metatube-library-v0.2.2",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/mc-metatube-library-v0.2.2/plugins/mc-metatube-library",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/mc-metatube-library-v0.2.2/plugins/mc-metatube-library/README.md",
+            "sha256": "ee506ecc7da7c6e38c52bc83ba9831fbedeb318be3c7de6decdb5198f0acedc1",
+            "size": 3834
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-jobs": "^1.0",
+            "job-handlers": "^1.2",
+            "scheduled-tasks": "^1.1",
+            "library.files.added": "^2.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "library.get",
+              "library.items.list",
+              "library.items.get",
+              "library.items.refresh-metadata",
+              "library.metadata.refresh-library",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "mc-metatube-library-0.2.2.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/mc-metatube-library-v0.2.2/mc-metatube-library-0.2.2.mcplugin",
+              "sha256": "18b5bcdf391dbcce887889ecb61511a31b5db84a9d94693a8e672d325d97ffb7",
+              "size": 162749
+            }
+          ]
+        },
         {
           "version": "0.2.1",
           "prerelease": false,
