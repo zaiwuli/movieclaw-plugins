@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-23T05:25:35Z",
+  "generated_at": "2026-12-23T06:02:35Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1665,10 +1665,70 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 11,
-      "latest": "0.2.2",
-      "latest_stable": "0.2.2",
+      "downloads": 12,
+      "latest": "0.2.3",
+      "latest_stable": "0.2.3",
       "versions": [
+        {
+          "version": "0.2.3",
+          "prerelease": false,
+          "released_at": "2026-12-23T06:02:29Z",
+          "yanked": null,
+          "notes": "- **修复 Kura 资料库海报无法显示的问题**：\n  - 根因：Kura 后端将 `img_list` 图片 URL 统一封装为相对路径 `/api/v1/img-proxy/?url=...`，前端直接渲染导致浏览器向 MovieClaw 宿主源请求 404。\n  - 新增插件内代理接口 `GET /kura/image?src=<urlencoded>`（零直接磁盘 I/O、走 `KuraClient` `trust_env=False` 直连 + `X-API-Key`、`Cache-Control: private, max-age=86400`），并在 `kura.py` 中增加 `normalize_cover_path()` 与严格 SSRF 校验（仅允许已配置 `kura_base_url` 上的 `/api/v1/img-proxy/...` 与公网图片 URL，拦截内网/回环 IP 与非图片响应）。\n  - 前端 `renderKura()` 改为请求 `${API_BASE}/kura/image?src=${encodeURIComponent(it.cover_url)}`，加载失败时通过 `onerror` 优雅回退为占位符卡片。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/mc-metatube-library-v0.2.3",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/mc-metatube-library-v0.2.3/plugins/mc-metatube-library",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/mc-metatube-library-v0.2.3/plugins/mc-metatube-library/README.md",
+            "sha256": "ee506ecc7da7c6e38c52bc83ba9831fbedeb318be3c7de6decdb5198f0acedc1",
+            "size": 3834
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-jobs": "^1.0",
+            "job-handlers": "^1.2",
+            "scheduled-tasks": "^1.1",
+            "library.files.added": "^2.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "library.get",
+              "library.items.list",
+              "library.items.get",
+              "library.items.refresh-metadata",
+              "library.metadata.refresh-library",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "mc-metatube-library-0.2.3.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/mc-metatube-library-v0.2.3/mc-metatube-library-0.2.3.mcplugin",
+              "sha256": "47fc8679909824ec8c5ec17899a5cc44735962c5d13c93b1f2874173fb2136d4",
+              "size": 165200
+            }
+          ]
+        },
         {
           "version": "0.2.2",
           "prerelease": false,
