@@ -1,7 +1,7 @@
 [plugin]
 id = "mc-metatube-library"
 title = "MetaTube 影音刮削墙"
-version = "0.2.1"
+version = "0.2.2"
 entry = "mc_metatube_library"
 runtime = "process"
 sdk = "^1.1"

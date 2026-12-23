@@ -1403,21 +1403,14 @@
           <input type="password" id="cfgKuraKey" placeholder="已加密，保留 *** 不修改">
         </div>
         <div class="field">
-          <label for="cfgKuraDownloader">下载器</label>
-          <input type="text" id="cfgKuraDownloader" placeholder="clouddrive">
-        </div>
-        <div class="field">
-          <label for="cfgKuraSavePath">保存路径模板</label>
-          <input type="text" id="cfgKuraSavePath" placeholder="{section}/{category}">
-        </div>
-        <div class="field">
           <label for="cfgKuraPageSize">每页条数（1 ~ 200）</label>
           <input type="number" id="cfgKuraPageSize" min="1" max="200" value="48">
         </div>
       </div>
       <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn primary" onclick="saveSettings(this)">保存 Kura 设置</button>
         <button type="button" class="btn" onclick="testKura(this, true)">测试 Kura 连接</button>
-        <span id="kuraStatusDesc" style="font-size:12.5px;color:var(--text-muted);">插件直连 Kura（不走代理），WSL2 / NAS 内请用局域网 IP，勿用 127.0.0.1</span>
+        <span id="kuraStatusDesc" style="font-size:12.5px;color:var(--text-muted);">插件直连 Kura（不走代理），WSL2 / NAS 内请用局域网 IP，勿用 127.0.0.1；推送下载直接使用 Kura 后端配置的默认下载器与保存路径</span>
       </div>
     </div>
   </section>
@@ -2782,8 +2775,6 @@ function renderSettings() {
   document.getElementById('cfgGfriendsUrl').value = s.gfriends_base_url || 'https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/';
   document.getElementById('cfgKuraUrl').value = s.kura_base_url || '';
   document.getElementById('cfgKuraKey').value = s.kura_api_key || '';
-  document.getElementById('cfgKuraDownloader').value = s.kura_downloader || 'clouddrive';
-  document.getElementById('cfgKuraSavePath').value = s.kura_save_path || '{section}/{category}';
   document.getElementById('cfgKuraPageSize').value = s.kura_page_size || 48;
   document.getElementById('cfgActorMappingUrl').value = s.actor_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_actor.xml';
   document.getElementById('cfgGenreMappingUrl').value = s.genre_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_info.xml';
@@ -2859,8 +2850,6 @@ async function saveSettings(btn) {
     genre_mapping_url: document.getElementById('cfgGenreMappingUrl').value.trim(),
     kura_base_url: document.getElementById('cfgKuraUrl').value.trim(),
     kura_api_key: document.getElementById('cfgKuraKey').value.trim(),
-    kura_downloader: document.getElementById('cfgKuraDownloader').value.trim(),
-    kura_save_path: document.getElementById('cfgKuraSavePath').value.trim(),
     kura_page_size: Number(document.getElementById('cfgKuraPageSize').value || 48),
     image_whitelist: whitelist
   };
@@ -2986,7 +2975,7 @@ async function pushKura(btn, articleId) {
       btn.textContent = '已下发 ✓';
       const card = btn.closest('.kura-card');
       if (card && !card.querySelector('.badge.blue')) { const t = document.createElement('div'); t.className = 'poster-tags'; t.innerHTML = '<span class="badge blue">已下发</span>'; const media = card.querySelector('.poster-media'); if (media) media.appendChild(t); }
-      recordLocalLog('info', '已推送 Kura 条目 #' + articleId + ' 至 ' + (res.downloader || 'clouddrive') + ' 下载');
+      recordLocalLog('info', '已推送 Kura 条目 #' + articleId + ' 下载（走 Kura 后端下载规则）');
     } else { btn.disabled = false; showInlineError('kuraErr', '推送未成功'); }
   } catch (err) {
     btn.disabled = false; showInlineError('kuraErr', '推送失败：' + err.message);

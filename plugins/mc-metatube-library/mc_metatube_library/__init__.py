@@ -1,4 +1,4 @@
-"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.2.1).
+"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.2.2).
 
 注意：入口模块挂载 FastAPI 路由，按 MovieClaw 规范不使用延迟类型注解，
 确保进程外运行时端点参数与返回值类型可直接解析。
@@ -169,11 +169,11 @@ def build_router(engine: MetaTubeEngine) -> APIRouter:
             date_range=date_range, page=page, page_size=page_size,
         )
 
-    @router.post("/kura/push", operation_id=f"plugins.{PLUGIN_ID}.kura.push", summary="推送 Kura 条目下载（manul，成功即已下发）")
+    @router.post("/kura/push", operation_id=f"plugins.{PLUGIN_ID}.kura.push", summary="推送 Kura 条目下载（走 Kura 后端下载规则，成功即已下发）")
     async def post_kura_push(body: KuraPushBody) -> Dict[str, Any]:
         if body.article_id is None or str(body.article_id).strip() == "":
             raise HTTPException(400, "缺少 article_id")
-        return await engine.push_kura_download(body.article_id, downloader=body.downloader, save_path=body.save_path)
+        return await engine.push_kura_download(body.article_id)
 
     @router.post("/kura/test", operation_id=f"plugins.{PLUGIN_ID}.kura.test", summary="测试 Kura 连通性与 API Key")
     async def post_test_kura(body: Optional[TestKuraBody] = None) -> Dict[str, Any]:

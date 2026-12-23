@@ -72,14 +72,10 @@ def build_search_payload(
     return payload
 
 
-def build_push_url(article_id: Any, *, downloader: str = "", save_path: str = "") -> str:
-    """拼装推送下载相对 URL（保留 Kura 原始拼写 `manul`），参数经 urlencode 编码。"""
+def build_push_url(article_id: Any) -> str:
+    """拼装推送下载相对 URL，走 Kura 后端 `/api/v1/articles/download` 默认下载规则。"""
     params = {"article_id": str(article_id)}
-    if str(downloader or "").strip():
-        params["downloader"] = str(downloader).strip()
-    if str(save_path or "").strip():
-        params["save_path"] = str(save_path).strip()
-    return "/api/v1/articles/download/manul?" + urlencode(params)
+    return "/api/v1/articles/download?" + urlencode(params)
 
 
 def _first_cover(img_list: Any) -> str:
@@ -173,7 +169,7 @@ class KuraClient:
     def _headers(self) -> Dict[str, str]:
         headers = {
             "Accept": "application/json",
-            "User-Agent": "MovieClaw-MetaTube-Library/0.2.1",
+            "User-Agent": "MovieClaw-MetaTube-Library/0.2.2",
         }
         if self.api_key:
             headers["X-API-Key"] = self.api_key
@@ -277,22 +273,20 @@ class KuraClient:
             "page_size": payload["page_size"],
         }
 
-    async def push_download(self, article_id: Any, *, downloader: str = "", save_path: str = "") -> Dict[str, Any]:
-        """推送下载（GET manul）：成功即视为已下发，Kura 无进度 / 无任务 ID。
+    async def push_download(self, article_id: Any) -> Dict[str, Any]:
+        """推送下载（GET /api/v1/articles/download）：走 Kura 后端下载规则，成功即视为已下发。
 
         注意：后端失败时仍返回 HTTP 200 且 `{"code": 1, "message": ...}`，须按 code 判定。
         """
         if article_id is None or str(article_id).strip() == "":
             raise KuraError("缺少 article_id", error_kind="invalid")
-        resp = await self._request("GET", build_push_url(article_id, downloader=downloader, save_path=save_path))
+        resp = await self._request("GET", build_push_url(article_id))
         if isinstance(resp, dict) and "code" in resp and int(resp.get("code") or 0) != 0:
             raise KuraError(str(resp.get("message") or "Kura 推送下载失败"), error_kind="push_failed")
         data = _extract_data(resp)
         return {
             "ok": True,
             "article_id": article_id,
-            "downloader": str(downloader or "").strip(),
-            "save_path": str(save_path or "").strip(),
             "message": str(resp.get("message") or "") if isinstance(resp, dict) else "",
             "response": data if isinstance(data, dict) else {},
         }

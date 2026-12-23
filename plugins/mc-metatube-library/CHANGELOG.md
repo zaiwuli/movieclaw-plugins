@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.2 (2026-12-23)
+
+- **Kura 推送下载改为匹配 Kura 后端下载规则**：
+  - `kura.py` 与 `/kura/push` 改为调用 `GET /api/v1/articles/download?article_id=<id>`（不再调用 `/api/v1/articles/download/manul`，也不再传递 `downloader` / `save_path`），直接由 Kura 后端根据其 `Rule` 规则选择下载器与保存路径。
+  - 移除前端设置页的 `下载器`（`cfgKuraDownloader`）与 `保存路径模板`（`cfgKuraSavePath`）输入框；历史 `settings_v1` 若含该字段仍可兼容读取、不报错。
+  - 在「Kura 藏经阁资料库配置」卡片底部新增 **「保存 Kura 设置」** 主按钮，与「测试 Kura 连接」并排，保存后原地微反馈并写入运行日志。
+
 ## v0.2.1 (2026-12-23)
 
 - **隐私与安全清理**：

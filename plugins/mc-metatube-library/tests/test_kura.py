@@ -34,12 +34,11 @@ def test_search_payload_only_nonempty_filters_and_pagination():
     assert build_search_payload(date_range={"from": "2026-01-01", "to": "2026-12-31"})["date_range"] == {"from": "2026-01-01", "to": "2026-12-31"}
 
 
-def test_push_url_manul_spelling_and_encoding():
-    url = build_push_url(42, downloader="clouddrive", save_path="{section}/{category}")
-    assert url.startswith("/api/v1/articles/download/manul?")
-    assert "article_id=42" in url and "downloader=clouddrive" in url
-    assert "save_path=%7Bsection%7D%2F%7Bcategory%7D" in url
-    assert build_push_url("x1") == "/api/v1/articles/download/manul?article_id=x1"
+def test_push_url_uses_default_download_endpoint():
+    url = build_push_url(42)
+    assert url == "/api/v1/articles/download?article_id=42"
+    assert "downloader=" not in url and "save_path=" not in url
+    assert build_push_url("x1") == "/api/v1/articles/download?article_id=x1"
 
 
 def test_normalize_in_stock_and_cover_and_magnet():
@@ -93,8 +92,9 @@ async def test_push_download_uses_manul_and_categories():
         return httpx.Response(200, json={"status": "ok"})
 
     client = KuraClient("http://kura.example:8001", api_key="k", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    res = await client.push_download(42, downloader="clouddrive", save_path="{section}/{category}")
-    assert res["ok"] is True and "/api/v1/articles/download/manul?" in seen["url"] and "article_id=42" in seen["url"]
+    res = await client.push_download(42)
+    assert res["ok"] is True and "/api/v1/articles/download?" in seen["url"] and "article_id=42" in seen["url"]
+    assert "downloader=" not in seen["url"] and "save_path=" not in seen["url"]
     assert await client.categories() == {"websites": ["A"], "sections": ["藏经阁"], "categories": ["有码"]}
     assert (await client.test_connection())["ok"] is True
     await client.aclose()
@@ -105,6 +105,8 @@ def test_kura_ui_red_lines():
     assert "<dialog" not in html and "position: fixed" not in html
     assert "--accent: #3b82f6" in html and "--mc-accent" not in html
     assert 'id="tab-kura"' in html and 'id="view-kura"' in html
+    assert "保存 Kura 设置" in html
+    assert "cfgKuraDownloader" not in html and "cfgKuraSavePath" not in html
     import re
 
     assert not re.search(r"X-API-Key['\"]?\s*[:=]\s*['\"][^'\"]+['\"]", html, re.IGNORECASE)

@@ -60,7 +60,7 @@ from .parser import extract_code, normalize_manual_code, safe_work_id
 from .storage import SplitKeyStorage
 
 PLUGIN_ID = "mc-metatube-library"
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 JOB_TYPE_SYNC = f"{PLUGIN_ID}:sync"
 OVERVIEW_TTL_SECONDS = 60.0
 MISSING_STREAK_THRESHOLD = 3
@@ -416,24 +416,18 @@ class MetaTubeEngine:
         result["has_more"] = result["page"] * result["page_size"] < result["total"]
         return result
 
-    async def push_kura_download(
-        self, article_id: Any, *, downloader: Optional[str] = None, save_path: Optional[str] = None
-    ) -> Dict[str, Any]:
+    async def push_kura_download(self, article_id: Any) -> Dict[str, Any]:
         cfg = await self.get_settings()
         client = self._make_kura_client(cfg)
         try:
-            result = await client.push_download(
-                article_id,
-                downloader=downloader if downloader else cfg.kura_downloader,
-                save_path=save_path if save_path else cfg.kura_save_path,
-            )
+            result = await client.push_download(article_id)
         finally:
             await client.aclose()
         if not hasattr(self, "_kura_pushed"):
             self._kura_pushed = set()
         self._kura_pushed.add(str(article_id))
         result["pushed"] = True
-        await self.storage.append_log("info", f"已推送 Kura 条目 #{article_id} 至 {result['downloader']} 下载")
+        await self.storage.append_log("info", f"已推送 Kura 条目 #{article_id} 下载（走 Kura 后端下载规则）")
         return result
 
     async def test_kura_connection(self, override: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
