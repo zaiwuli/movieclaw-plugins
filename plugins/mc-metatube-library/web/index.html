@@ -1396,11 +1396,11 @@
       <div class="form-grid">
         <div class="field">
           <label for="cfgKuraUrl">Kura 后端地址</label>
-          <input type="text" id="cfgKuraUrl" placeholder="http://192.168.9.107:8001">
+          <input type="text" id="cfgKuraUrl" placeholder="http://your-kura-host:8001">
         </div>
         <div class="field">
           <label for="cfgKuraKey">Kura API Key</label>
-          <input type="password" id="cfgKuraKey" placeholder="已加密，保留 *** 不修改；Key 名称 kura-movieclaw">
+          <input type="password" id="cfgKuraKey" placeholder="已加密，保留 *** 不修改">
         </div>
         <div class="field">
           <label for="cfgKuraDownloader">下载器</label>
@@ -2780,7 +2780,7 @@ function renderSettings() {
   document.getElementById('cfgCropMode').value = s.image_crop_mode || 'right';
   document.getElementById('cfgBadge').value = s.image_badge || '';
   document.getElementById('cfgGfriendsUrl').value = s.gfriends_base_url || 'https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/';
-  document.getElementById('cfgKuraUrl').value = s.kura_base_url || 'http://192.168.9.107:8001';
+  document.getElementById('cfgKuraUrl').value = s.kura_base_url || '';
   document.getElementById('cfgKuraKey').value = s.kura_api_key || '';
   document.getElementById('cfgKuraDownloader').value = s.kura_downloader || 'clouddrive';
   document.getElementById('cfgKuraSavePath').value = s.kura_save_path || '{section}/{category}';

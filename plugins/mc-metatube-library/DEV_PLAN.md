@@ -247,7 +247,7 @@ G:\Cindy项目\MovieClaw\mc-metatube-library\
 
 ## 9. Kura 资料库对接（v0.2.0 · 2026-12-22 定稿，KuraBOT 实测确认）
 
-> 目标：插件新增独立页签「Kura 资料库」，从 Kura 藏经阁（后端 PostgreSQL `article` 表）选片，一键推送下载。Kura 后端跑本机 Windows `0.0.0.0:8001`，局域网 `192.168.9.107:8001`（插件在 WSL2/NAS Docker 内必须用该 IP，禁用 `127.0.0.1`）。
+> 目标：插件新增独立页签「Kura 资料库」，从 Kura 藏经阁（后端 PostgreSQL `article` 表）选片，一键推送下载。Kura 后端跑本机 Windows `0.0.0.0:8001`，局域网 `<Kura-IP>:8001`（插件在 WSL2/NAS Docker 内必须用局域网 IP，禁用 `127.0.0.1`）。
 
 ### 9.1 接口契约（已实测）
 
@@ -255,12 +255,12 @@ G:\Cindy项目\MovieClaw\mc-metatube-library\
 | :--- | :--- | :--- |
 | 读列表 | `POST /api/v1/articles/search` | body `ArticleQuery`（`website`/`keyword`/`section`/`category`/`date_range`/`page`/`page_size`）；items 为 Article 全字段 + 动态 `in_stock`（有 download_log）、`in_library`、`img_list`；`magnet` 为 ARRAY，数量 = `len(magnet)` |
 | 推送下载 | `GET /api/v1/articles/download/manul?article_id=<id>&downloader=<Downloader>&save_path=<模板>` | 默认 `downloader=clouddrive`（CD2）、`save_path='{section}/{category}'`；后端 `convert_save_path` 自动展开 `{section}/{category}/{publish_date}/{current_date}`，插件不展开 |
-| 鉴权 | Header `X-API-Key` | 已建 key 名称 `kura-movieclaw`（值填设置即可，`secret=True` 加密存）；插件请求必须直连/把 Kura IP 加进 `NO_PROXY`，避免走 `HTTP_PROXY` 导致 502 |
+| 鉴权 | Header `X-API-Key` | 在 Kura 后台创建 API Key 后填入设置即可（`secret=True` 加密存）；插件请求必须直连/把 Kura IP 加进 `NO_PROXY`，避免走 `HTTP_PROXY` 导致 502 |
 
 ### 9.2 插件侧设计
 
 - **新模块 `kura.py`**：异步客户端（`search_articles` / `push_download` / `test_connection`），`httpx` + `trust_env=False` 直连；超时/重试沿用全局设置风格；`network = true` 已声明，无需新增权限。
-- **设置扩展**（`settings_v1`）：`kura_base_url`（默认 `http://192.168.9.107:8001`）、`kura_api_key`（加密）、`kura_downloader`（默认 `clouddrive`）、`kura_save_path`（默认 `{section}/{category}`）、`kura_page_size`（默认 48）。
+- **设置扩展**（`settings_v1`）：`kura_base_url`（默认留空，示例 `http://<Kura-IP>:8001`）、`kura_api_key`（加密）、`kura_downloader`（默认 `clouddrive`）、`kura_save_path`（默认 `{section}/{category}`）、`kura_page_size`（默认 48）。
 - **新页签「Kura 资料库」**（第 6 个 tab，置于海报墙之后）：服务端分页列表（封面 `img_list` 首图、标题、番号 `match_number`、网站 `website`、分区/分类、大小 `size` MiB、磁力数、发布日期、`in_stock` 已下载徽标）；关键词搜索 + 网站/分区/分类筛选（`GET /api/v1/articles/categories`）；每条「推送下载」按钮，推送成功即本地标记已下发（不二次确认、重复点重复下发，符合 Kura 无进度/无任务 ID 的现状）；无 `<dialog>` / `position: fixed`，沿用毛玻璃 + 亮蓝 `--accent`。
 - **不做**：不轮询进度（Kura 只有「已下发」）、不改 Kura 规则、不新增 `download/link` 接口（手动磁力场景后续再议）。
 - **验收**：`pytest` 补 `test_kura.py`（search 参数拼装、manul URL 拼装、直连不走代理、in_stock 映射）；本机 WSL2 MovieClaw 0.53.0 真机实测：设置填 Key → 搜索出藏经阁条目 → 推送 CD2 成功且 Kura `download_log` 出现记录；打包 `v0.2.0`，`cd2-115-sub` 不动。
