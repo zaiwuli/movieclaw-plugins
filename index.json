@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-23T02:06:41Z",
+  "generated_at": "2026-12-23T05:03:53Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1665,7 +1665,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 10,
+      "downloads": 11,
       "latest": "0.2.1",
       "latest_stable": "0.2.1",
       "versions": [
@@ -4337,7 +4337,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 7,
+      "downloads": 9,
       "latest": "0.2.4",
       "latest_stable": "0.2.4",
       "versions": [
@@ -5576,7 +5576,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 2,
+      "downloads": 4,
       "latest": "0.19.1",
       "latest_stable": "0.19.1",
       "versions": [
