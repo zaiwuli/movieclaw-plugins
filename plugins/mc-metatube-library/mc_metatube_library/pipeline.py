@@ -60,7 +60,7 @@ from .parser import extract_code, normalize_manual_code, safe_work_id
 from .storage import SplitKeyStorage
 
 PLUGIN_ID = "mc-metatube-library"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 JOB_TYPE_SYNC = f"{PLUGIN_ID}:sync"
 OVERVIEW_TTL_SECONDS = 60.0
 MISSING_STREAK_THRESHOLD = 3

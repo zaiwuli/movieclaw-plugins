@@ -1,7 +1,7 @@
 """Kura 藏经阁资料库异步客户端（`POST /api/v1/articles/search` / `GET /api/v1/articles/download/manul`）。
 
 设计要点（DEV_PLAN 第 9 节）：
-- 插件运行在 WSL2 / NAS Docker 内，Kura 后端在局域网 `192.168.9.107:8001`，
+- 插件运行在 WSL2 / NAS Docker 内，Kura 后端通常在局域网主机（如 `http://<Kura-IP>:8001`），
   故自建 httpx 客户端并固定 `trust_env=False` 直连，避开宿主 `HTTP_PROXY` 误走代理导致 502。
 - 鉴权走 Header `X-API-Key`；`save_path` 模板（如 `{section}/{category}`）原样透传，
   由 Kura 后端 `convert_save_path` 展开，插件不展开。
@@ -18,7 +18,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-DEFAULT_KURA_BASE_URL = "http://192.168.9.107:8001"
+DEFAULT_KURA_BASE_URL = ""
 DEFAULT_KURA_DOWNLOADER = "clouddrive"
 DEFAULT_KURA_SAVE_PATH = "{section}/{category}"
 DEFAULT_KURA_PAGE_SIZE = 48
@@ -173,7 +173,7 @@ class KuraClient:
     def _headers(self) -> Dict[str, str]:
         headers = {
             "Accept": "application/json",
-            "User-Agent": "MovieClaw-MetaTube-Library/0.2.0",
+            "User-Agent": "MovieClaw-MetaTube-Library/0.2.1",
         }
         if self.api_key:
             headers["X-API-Key"] = self.api_key

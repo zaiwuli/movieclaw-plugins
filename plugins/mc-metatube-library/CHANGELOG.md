@@ -1,10 +1,17 @@
 # Changelog
 
+## v0.2.1 (2026-12-23)
+
+- **隐私与安全清理**：
+  - 清空默认 `kura_base_url`（由内网地址改为默认留空 `""`），前端占位符改为通用示例 `http://your-kura-host:8001`，初始化不再回退至内网地址。
+  - 移除前端占位符与文档中的个人 Kura Key 名称及测试文件中的真实 API Key 明文，改为占位地址与通用防泄露正则断言。
+  - 更新 `DEV_PLAN.md` 与 `CHANGELOG.md` 历史记录中的内网地址表述。
+
 ## v0.2.0 (2026-12-22)
 
 - **新增第 6 个页签「Kura 资料库」**（海报墙之后）：直连 Kura 藏经阁后端选片并一键推送下载。
   - 新增 `kura.py` 异步客户端：`POST /api/v1/articles/search` 服务端分页搜索、`GET /api/v1/articles/download/manul` 推送、`GET /api/v1/articles/categories` 筛选项、连通性测试；`X-API-Key` 鉴权，自建 httpx 客户端固定 `trust_env=False` 直连，避开 `HTTP_PROXY` 误走代理 502；`save_path` 模板原样透传由后端展开。
-  - 设置扩展 `settings_v1`：`kura_base_url`（默认 `http://192.168.9.107:8001`）、`kura_api_key`（加密保存、前端脱敏）、`kura_downloader`（默认 `clouddrive`）、`kura_save_path`（默认 `{section}/{category}`）、`kura_page_size`（默认 48）。
+  - 设置扩展 `settings_v1`：`kura_base_url`（默认留空）、`kura_api_key`（加密保存、前端脱敏）、`kura_downloader`（默认 `clouddrive`）、`kura_save_path`（默认 `{section}/{category}`）、`kura_page_size`（默认 48）。
   - 卡片展示封面 `img_list` 首图、标题、番号、网站、分区/分类、大小 MiB、磁力数、发布日期与 `in_stock` 已下载徽标；关键词 + 网站/分区/分类筛选；推送成功即标记「已下发」，不二次确认、重复点重复下发。零 `<dialog>`、零 `position: fixed`，沿用毛玻璃与亮蓝 `--accent`。
   - 基于 `v0.1.16` 基底合入，完整保留 `v0.1.14`–`v0.1.16` 全部功能（远程词库 `mappings.py`、默认 `mdcx`、非阻塞冷启动、本地合并头像索引 + 按需懒缓存、`metatube_avatar_fallback` 开关与设置页重构）。
 

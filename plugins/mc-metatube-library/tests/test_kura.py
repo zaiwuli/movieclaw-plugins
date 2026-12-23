@@ -18,7 +18,7 @@ from mc_metatube_library.pipeline import PluginSettings
 
 def test_settings_kura_defaults():
     cfg = PluginSettings()
-    assert cfg.kura_base_url == DEFAULT_KURA_BASE_URL == "http://192.168.9.107:8001"
+    assert cfg.kura_base_url == DEFAULT_KURA_BASE_URL == ""
     assert cfg.kura_api_key == ""
     assert cfg.kura_downloader == DEFAULT_KURA_DOWNLOADER == "clouddrive"
     assert cfg.kura_save_path == DEFAULT_KURA_SAVE_PATH == "{section}/{category}"
@@ -67,9 +67,9 @@ async def test_client_direct_no_proxy_and_search_request():
         seen["body"] = request.content.decode()
         return httpx.Response(200, json={"items": [{"id": 9, "title": "T", "in_stock": True, "img_list": ["https://x/1.jpg"]}], "total": 3})
 
-    client = KuraClient("http://192.168.9.107:8001/", api_key="secret-key", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    client = KuraClient("http://kura.example:8001/", api_key="secret-key", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     # 自建客户端直连：trust_env=False
-    owned = KuraClient("http://192.168.9.107:8001")
+    owned = KuraClient("http://kura.example:8001")
     assert owned._get_client().trust_env is False
     await owned.aclose()
 
@@ -92,7 +92,7 @@ async def test_push_download_uses_manul_and_categories():
             return httpx.Response(200, json={"code": 0, "data": [{"name": "A", "sections": [{"name": "藏经阁", "categories": [{"name": "有码"}]}]}]})
         return httpx.Response(200, json={"status": "ok"})
 
-    client = KuraClient("http://192.168.9.107:8001", api_key="k", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    client = KuraClient("http://kura.example:8001", api_key="k", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     res = await client.push_download(42, downloader="clouddrive", save_path="{section}/{category}")
     assert res["ok"] is True and "/api/v1/articles/download/manul?" in seen["url"] and "article_id=42" in seen["url"]
     assert await client.categories() == {"websites": ["A"], "sections": ["藏经阁"], "categories": ["有码"]}
@@ -105,4 +105,8 @@ def test_kura_ui_red_lines():
     assert "<dialog" not in html and "position: fixed" not in html
     assert "--accent: #3b82f6" in html and "--mc-accent" not in html
     assert 'id="tab-kura"' in html and 'id="view-kura"' in html
-    assert "bw8t3ogUdDkYpqhXqhMQxa29hHH2Sv5o" not in html  # Key 不硬编码进前端明文
+    import re
+
+    assert not re.search(r"X-API-Key['\"]?\s*[:=]\s*['\"][^'\"]+['\"]", html, re.IGNORECASE)
+    assert not re.search(r"cfgKuraUrl['\"]?\)\.value\s*=\s*s\.kura_base_url\s*\|\|\s*['\"]https?://", html)
+    assert not re.search(r"\b192\.168\.9\.\d{1,3}\b", html)
