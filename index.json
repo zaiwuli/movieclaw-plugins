@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-23T01:46:11Z",
+  "generated_at": "2026-12-23T02:06:41Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1665,7 +1665,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 9,
+      "downloads": 10,
       "latest": "0.2.1",
       "latest_stable": "0.2.1",
       "versions": [
@@ -4338,9 +4338,63 @@
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
       "downloads": 7,
-      "latest": "0.2.3",
-      "latest_stable": "0.2.3",
+      "latest": "0.2.4",
+      "latest_stable": "0.2.4",
       "versions": [
+        {
+          "version": "0.2.4",
+          "prerelease": false,
+          "released_at": "2026-12-23T02:06:33Z",
+          "yanked": null,
+          "notes": "- 重设计 `web/icon.svg` 为 24×24 `currentColor` 单色线稿图标（云朵 + 循环追更箭头），修复侧边栏单色图标不显示的问题；保留根目录彩色 `icon.svg` 作为商店卡片图标。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/sub-115-v0.2.4",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/sub-115-v0.2.4/plugins/sub-115",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/sub-115-v0.2.4/plugins/sub-115/README.md",
+            "sha256": "41cab3022c7857b4881ccf522bd24782fe5e6193b4930b21e9f4dd108974399e",
+            "size": 2560
+          },
+          "runtime": "inline",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-events": "^1.0",
+            "scheduled-tasks": "^1.1",
+            "site-classes": "^1.0",
+            "site-data-packs": "^1.0",
+            "downloader-adapters": "^1.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "search.titles",
+              "discover.get-title-details",
+              "subscriptions.preview-download-routing",
+              "dl.resolve-target",
+              "library.list",
+              "library.scan.start"
+            ],
+            "paths": [],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "sub-115-0.2.4.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/sub-115-v0.2.4/sub-115-0.2.4.mcplugin",
+              "sha256": "fc4bee8af74bc7a6f27490d82899c67c40deb9d8659aec53b46ba16c0735c735",
+              "size": 118009
+            }
+          ]
+        },
         {
           "version": "0.2.3",
           "prerelease": false,
@@ -5515,7 +5569,7 @@
       "license": "MIT",
       "origin": "community",
       "icon": {
-        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/yunpan-sub/web/icon.svg",
+        "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/main/plugins/yunpan-sub/icon.svg",
         "sha256": "8fa8f0d8f2fa0253ac521400f5c150168f58fb5d6bd57648211f528e6bfaa475",
         "size": 475
       },
@@ -5523,9 +5577,65 @@
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
       "downloads": 2,
-      "latest": "0.19.0",
-      "latest_stable": "0.19.0",
+      "latest": "0.19.1",
+      "latest_stable": "0.19.1",
       "versions": [
+        {
+          "version": "0.19.1",
+          "prerelease": false,
+          "released_at": "2026-12-23T02:06:37Z",
+          "yanked": null,
+          "notes": "- 将原彩色 `web/icon.svg` 迁至根目录 `icon.svg`（`store.json` 同步指向 `icon.svg`），保留商店卡片彩色图标。\n- 重设计 `web/icon.svg` 为 24×24 `currentColor` 单色线稿图标（云朵 + 居中播放三角），修复侧边栏单色图标不显示的问题。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/yunpan-sub-v0.19.1",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/yunpan-sub-v0.19.1/plugins/yunpan-sub",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/yunpan-sub-v0.19.1/plugins/yunpan-sub/README.md",
+            "sha256": "2b3d922b2274f08dbce4615b864b7b62f3a62b3b2224ab645b4810b4052f0793",
+            "size": 17658
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-events": "^1.0",
+            "scheduled-tasks": "^1.1"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "search.titles",
+              "discover.get-title-details",
+              "subscriptions.preview-download-routing",
+              "subscriptions.list",
+              "subscriptions.get",
+              "subscriptions.set-tracking-state",
+              "subscriptions.list-active-downloads",
+              "subscriptions.search-missing-resources",
+              "dl.resolve-target",
+              "library.list",
+              "library.scan.start"
+            ],
+            "paths": [],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "yunpan-sub-0.19.1.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/yunpan-sub-v0.19.1/yunpan-sub-0.19.1.mcplugin",
+              "sha256": "3c2efa6fed20949516a0675a33d48f8013ddce1881306a852dc5d8933836413d",
+              "size": 220300
+            }
+          ]
+        },
         {
           "version": "0.19.0",
           "prerelease": false,
