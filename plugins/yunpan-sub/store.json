@@ -1,9 +1,9 @@
 {
-  "version": "0.19.0",
+  "version": "0.19.1",
   "author": "community",
   "license": "MIT",
   "origin": "community",
   "category": "tools",
   "summary": "115 影视追更与自动分库，支持影巢代理一键授权、分季缺集矩阵与熔断自愈",
-  "icon": "web/icon.svg"
+  "icon": "icon.svg"
 }
