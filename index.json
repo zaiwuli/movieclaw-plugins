@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-22T22:48:11Z",
+  "generated_at": "2026-12-23T01:46:11Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1666,9 +1666,69 @@
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
       "downloads": 9,
-      "latest": "0.2.0",
-      "latest_stable": "0.2.0",
+      "latest": "0.2.1",
+      "latest_stable": "0.2.1",
       "versions": [
+        {
+          "version": "0.2.1",
+          "prerelease": false,
+          "released_at": "2026-12-23T01:46:03Z",
+          "yanked": null,
+          "notes": "- **隐私与安全清理**：\n  - 清空默认 `kura_base_url`（由内网地址改为默认留空 `\"\"`），前端占位符改为通用示例 `http://your-kura-host:8001`，初始化不再回退至内网地址。\n  - 移除前端占位符与文档中的个人 Kura Key 名称及测试文件中的真实 API Key 明文，改为占位地址与通用防泄露正则断言。\n  - 更新 `DEV_PLAN.md` 与 `CHANGELOG.md` 历史记录中的内网地址表述。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/mc-metatube-library-v0.2.1",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/mc-metatube-library-v0.2.1/plugins/mc-metatube-library",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/mc-metatube-library-v0.2.1/plugins/mc-metatube-library/README.md",
+            "sha256": "ee506ecc7da7c6e38c52bc83ba9831fbedeb318be3c7de6decdb5198f0acedc1",
+            "size": 3834
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-jobs": "^1.0",
+            "job-handlers": "^1.2",
+            "scheduled-tasks": "^1.1",
+            "library.files.added": "^2.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "library.get",
+              "library.items.list",
+              "library.items.get",
+              "library.items.refresh-metadata",
+              "library.metadata.refresh-library",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "mc-metatube-library-0.2.1.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/mc-metatube-library-v0.2.1/mc-metatube-library-0.2.1.mcplugin",
+              "sha256": "a66b4a2430c860b5b3fcece213694d3cf5f909c2b7f44b321c6b85069d5fe9a7",
+              "size": 162772
+            }
+          ]
+        },
         {
           "version": "0.2.0",
           "prerelease": false,
