@@ -9,8 +9,10 @@ from mc_metatube_library.kura import (
     DEFAULT_KURA_PAGE_SIZE,
     DEFAULT_KURA_SAVE_PATH,
     KuraClient,
+    KuraError,
     build_push_url,
     build_search_payload,
+    normalize_cover_path,
     normalize_kura_article,
 )
 from mc_metatube_library.pipeline import PluginSettings
@@ -100,6 +102,56 @@ async def test_push_download_uses_manul_and_categories():
     await client.aclose()
 
 
+def test_normalize_cover_path_and_ssrf_guard():
+    rel = "/api/v1/img-proxy/?url=https%3A%2F%2Fimg.example.com%2Fa.jpg"
+    assert normalize_cover_path(rel) == rel
+    assert normalize_cover_path("https://img.example.com/a.jpg") == rel
+    assert normalize_cover_path("//img.example.com/a.jpg") == rel
+    # 拦截非预期协议、路径穿越与内网/回环 IP
+    assert normalize_cover_path("") == ""
+    assert normalize_cover_path("file:///etc/passwd") == ""
+    assert normalize_cover_path("javascript:alert(1)") == ""
+    assert normalize_cover_path("/api/v1/articles/search") == ""
+    assert normalize_cover_path("/api/v1/img-proxy/../articles") == ""
+    assert normalize_cover_path("http://127.0.0.1:8001/secret.jpg") == ""
+    assert normalize_cover_path("http://10.0.0.5/secret.jpg") == ""
+    assert normalize_cover_path("/api/v1/img-proxy/?url=http%3A%2F%2F127.0.0.1%2Fa.jpg") == ""
+    assert normalize_cover_path("/api/v1/img-proxy/?url=http%3A%2F%2Flocalhost%2Fa.jpg") == ""
+
+
+@pytest.mark.asyncio
+async def test_fetch_image_proxy_and_guards():
+    seen = {}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["api_key"] = request.headers.get("x-api-key")
+        if "not-image" in str(request.url):
+            return httpx.Response(200, content=b"<html>oops</html>", headers={"content-type": "text/html"})
+        return httpx.Response(200, content=b"\xff\xd8\xff\xe0jpeg", headers={"content-type": "image/jpeg"})
+
+    client = KuraClient(
+        "http://kura.example:8001/",
+        api_key="k-img",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    rel = "/api/v1/img-proxy/?url=https%3A%2F%2Fimg.example.com%2Fa.jpg"
+    data, media_type = await client.fetch_image(rel)
+    assert data.startswith(b"\xff\xd8\xff")
+    assert media_type == "image/jpeg"
+    assert seen["url"] == f"http://kura.example:8001{rel}"
+    assert seen["api_key"] == "k-img"
+
+    with pytest.raises(KuraError) as exc_ssrf:
+        await client.fetch_image("http://127.0.0.1/internal.jpg")
+    assert exc_ssrf.value.error_kind == "invalid_image_url"
+
+    with pytest.raises(KuraError) as exc_non_img:
+        await client.fetch_image("https://img.example.com/not-image.html")
+    assert exc_non_img.value.error_kind == "invalid_image"
+    await client.aclose()
+
+
 def test_kura_ui_red_lines():
     html = open("web/index.html", encoding="utf-8").read()
     assert "<dialog" not in html and "position: fixed" not in html
@@ -107,6 +159,7 @@ def test_kura_ui_red_lines():
     assert 'id="tab-kura"' in html and 'id="view-kura"' in html
     assert "保存 Kura 设置" in html
     assert "cfgKuraDownloader" not in html and "cfgKuraSavePath" not in html
+    assert "/kura/image?src=" in html and "onerror=" in html
     import re
 
     assert not re.search(r"X-API-Key['\"]?\s*[:=]\s*['\"][^'\"]+['\"]", html, re.IGNORECASE)

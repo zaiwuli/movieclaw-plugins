@@ -1,4 +1,4 @@
-"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.2.2).
+"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.2.3).
 
 注意：入口模块挂载 FastAPI 路由，按 MovieClaw 规范不使用延迟类型注解，
 确保进程外运行时端点参数与返回值类型可直接解析。
@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from .images import PrivateImageCache
+from .kura import KuraError
 from .mc_adapter import MovieClawAdapter
 from .parser import safe_work_id
 from .pipeline import JOB_TYPE_SYNC, PLUGIN_ID, VERSION, MetaTubeEngine
@@ -182,6 +183,19 @@ def build_router(engine: MetaTubeEngine) -> APIRouter:
     @router.get("/kura/categories", operation_id=f"plugins.{PLUGIN_ID}.kura.categories", summary="Kura 网站/分区/分类筛选项")
     async def get_kura_categories() -> Dict[str, Any]:
         return await engine.get_kura_categories()
+
+    @router.get("/kura/image", operation_id=f"plugins.{PLUGIN_ID}.kura.image", summary="代理读取 Kura 海报图片（防 SSRF，直连 + X-API-Key）")
+    async def get_kura_image(src: str = Query(..., min_length=1)) -> Response:
+        try:
+            content, media_type = await engine.fetch_kura_image(src)
+        except KuraError as exc:
+            status = exc.status_code if exc.status_code in (400, 401, 403, 404) else 502
+            raise HTTPException(status, str(exc))
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
 
     @router.get("/libraries", operation_id=f"plugins.{PLUGIN_ID}.libraries.list", summary="列出 MovieClaw video 媒体库与诊断状态")
     async def get_libraries() -> List[Dict[str, Any]]:

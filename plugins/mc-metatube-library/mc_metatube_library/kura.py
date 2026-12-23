@@ -11,10 +11,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import time
-from typing import Any, Dict, List, Optional
-from urllib.parse import urlencode
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 import httpx
 
@@ -76,6 +77,79 @@ def build_push_url(article_id: Any) -> str:
     """拼装推送下载相对 URL，走 Kura 后端 `/api/v1/articles/download` 默认下载规则。"""
     params = {"article_id": str(article_id)}
     return "/api/v1/articles/download?" + urlencode(params)
+
+
+IMG_PROXY_PREFIX = "/api/v1/img-proxy/"
+
+
+def _is_forbidden_ip_literal(hostname: str) -> bool:
+    host = (hostname or "").strip().strip("[]")
+    if not host:
+        return True
+    if host.lower() in ("localhost", "ip6-localhost"):
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    return (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+
+def _validate_public_http_url(raw: str) -> bool:
+    parsed = urlparse(raw)
+    if (parsed.scheme or "").lower() not in ("http", "https"):
+        return False
+    if not parsed.hostname or _is_forbidden_ip_literal(parsed.hostname):
+        return False
+    return True
+
+
+def normalize_cover_path(raw_url: str) -> str:
+    """将 Kura 封面 URL 规范化为相对代理路径 `/api/v1/img-proxy/...`，拒绝非预期协议与内网地址。"""
+    text = str(raw_url or "").strip()
+    if not text:
+        return ""
+    if text.startswith(IMG_PROXY_PREFIX):
+        if ".." in text.split("?", 1)[0]:
+            return ""
+        parsed = urlparse(text)
+        if parsed.scheme or parsed.netloc:
+            return ""
+        qs = parse_qs(parsed.query)
+        inner_urls = qs.get("url")
+        if inner_urls:
+            inner = inner_urls[0].strip()
+            if not _validate_public_http_url(inner):
+                return ""
+        return text
+    if text.startswith("//"):
+        text = f"https:{text}"
+    if text.startswith(("http://", "https://")):
+        if not _validate_public_http_url(text):
+            return ""
+        return f"/api/v1/img-proxy/?url={quote(text, safe='')}"
+    return ""
+
+
+def _sniff_image_media_type(data: bytes) -> str:
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
 
 
 def _first_cover(img_list: Any) -> str:
@@ -169,7 +243,7 @@ class KuraClient:
     def _headers(self) -> Dict[str, str]:
         headers = {
             "Accept": "application/json",
-            "User-Agent": "MovieClaw-MetaTube-Library/0.2.2",
+            "User-Agent": "MovieClaw-MetaTube-Library/0.2.3",
         }
         if self.api_key:
             headers["X-API-Key"] = self.api_key
@@ -350,3 +424,42 @@ class KuraClient:
                 "ok": False, "latency_ms": int((time.monotonic() - t0) * 1000),
                 "error_kind": exc.error_kind, "message": str(exc),
             }
+
+    async def fetch_image(self, src: str) -> Tuple[bytes, str]:
+        """代理拉取 Kura 封面图片（仅允许请求已配置 `kura_base_url` 上的 `/api/v1/img-proxy/...`）。"""
+        if not self.base_url:
+            raise KuraError("尚未配置 Kura 地址", status_code=400, error_kind="not_configured")
+        path = normalize_cover_path(src)
+        if not path or not path.startswith(IMG_PROXY_PREFIX):
+            raise KuraError("非法的图片地址", status_code=400, error_kind="invalid_image_url")
+        url = f"{self.base_url}{path}"
+        base_parsed = urlparse(self.base_url)
+        target_parsed = urlparse(url)
+        if target_parsed.scheme != base_parsed.scheme or target_parsed.netloc != base_parsed.netloc:
+            raise KuraError("禁止跨域转发图片请求", status_code=400, error_kind="invalid_image_url")
+        headers = {
+            "Accept": "image/*,*/*;q=0.8",
+            "User-Agent": "MovieClaw-MetaTube-Library/0.2.3",
+        }
+        if self.api_key:
+            headers["X-API-Key"] = self.api_key
+        try:
+            resp = await self._get_client().get(url, headers=headers, timeout=self.timeout)
+        except httpx.TimeoutException as exc:
+            raise KuraError(f"Kura 图片请求超时 ({self.timeout:.0f}s)", status_code=504, error_kind="timeout") from exc
+        except httpx.HTTPError as exc:
+            raise KuraError(f"Kura 图片网络异常: {redact_secret(str(exc), self.api_key)}", status_code=502, error_kind="network") from exc
+        if resp.status_code in (401, 403):
+            raise KuraError(f"Kura 图片鉴权失败 (HTTP {resp.status_code})", status_code=resp.status_code, error_kind="auth")
+        if resp.status_code == 404:
+            raise KuraError("Kura 图片不存在", status_code=404, error_kind="not_found")
+        if resp.status_code >= 400:
+            raise KuraError(f"Kura 图片请求失败 (HTTP {resp.status_code})", status_code=resp.status_code, error_kind="http_error")
+        content = resp.content or b""
+        content_type = (resp.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+        if content_type.startswith("image/"):
+            return content, content_type
+        sniffed = _sniff_image_media_type(content)
+        if sniffed:
+            return content, sniffed
+        raise KuraError("Kura 返回了非图片响应", status_code=502, error_kind="invalid_image")

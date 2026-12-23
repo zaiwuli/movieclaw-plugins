@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.3 (2026-12-23)
+
+- **修复 Kura 资料库海报无法显示的问题**：
+  - 根因：Kura 后端将 `img_list` 图片 URL 统一封装为相对路径 `/api/v1/img-proxy/?url=...`，前端直接渲染导致浏览器向 MovieClaw 宿主源请求 404。
+  - 新增插件内代理接口 `GET /kura/image?src=<urlencoded>`（零直接磁盘 I/O、走 `KuraClient` `trust_env=False` 直连 + `X-API-Key`、`Cache-Control: private, max-age=86400`），并在 `kura.py` 中增加 `normalize_cover_path()` 与严格 SSRF 校验（仅允许已配置 `kura_base_url` 上的 `/api/v1/img-proxy/...` 与公网图片 URL，拦截内网/回环 IP 与非图片响应）。
+  - 前端 `renderKura()` 改为请求 `${API_BASE}/kura/image?src=${encodeURIComponent(it.cover_url)}`，加载失败时通过 `onerror` 优雅回退为占位符卡片。
+
 ## v0.2.2 (2026-12-23)
 
 - **Kura 推送下载改为匹配 Kura 后端下载规则**：

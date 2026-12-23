@@ -60,7 +60,7 @@ from .parser import extract_code, normalize_manual_code, safe_work_id
 from .storage import SplitKeyStorage
 
 PLUGIN_ID = "mc-metatube-library"
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 JOB_TYPE_SYNC = f"{PLUGIN_ID}:sync"
 OVERVIEW_TTL_SECONDS = 60.0
 MISSING_STREAK_THRESHOLD = 3
@@ -443,6 +443,14 @@ class MetaTubeEngine:
         client = self._make_kura_client(cfg)
         try:
             return await client.categories()
+        finally:
+            await client.aclose()
+
+    async def fetch_kura_image(self, src: str) -> Tuple[bytes, str]:
+        cfg = await self.get_settings()
+        client = self._make_kura_client(cfg)
+        try:
+            return await client.fetch_image(src)
         finally:
             await client.aclose()
 

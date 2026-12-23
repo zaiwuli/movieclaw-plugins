@@ -2949,7 +2949,10 @@ function renderKura() {
   const grid = document.getElementById('kuraGrid'); if (!grid) return;
   if (!kuraState.items.length) { grid.innerHTML = '<div class="empty-state">暂无 Kura 条目，请检查筛选条件或 Kura 连接。</div>'; }
   else grid.innerHTML = kuraState.items.map((it) => {
-    const cover = it.cover_url ? '<img src="' + esc(it.cover_url) + '" alt="" loading="lazy" decoding="async">' : '<div class="poster-placeholder">' + esc(it.match_number || 'KURA') + '</div>';
+    const phHtml = '<div class="poster-placeholder">' + esc(it.match_number || 'KURA') + '</div>';
+    const cover = it.cover_url
+      ? '<img src="' + esc(API_BASE + '/kura/image?src=' + encodeURIComponent(it.cover_url)) + '" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=' + esc(JSON.stringify(phHtml)) + '">'
+      : phHtml;
     const badges = (it.in_stock ? '<span class="badge ok">已下载</span>' : '') + (it.pushed ? '<span class="badge blue">已下发</span>' : '');
     const meta = [it.website, it.section, it.category].filter(Boolean).join(' · ');
     const sizeText = it.size_mib != null ? (Math.round(it.size_mib * 10) / 10) + ' MiB' : '';
