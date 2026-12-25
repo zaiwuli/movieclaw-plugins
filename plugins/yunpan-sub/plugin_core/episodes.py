@@ -3,7 +3,7 @@ import re
 from collections import Counter, defaultdict
 
 from .models import PublicError
-from sources import extract_media_specs, normalize_title_key, parse_season_episode
+from yunpan_sources import extract_media_specs, normalize_title_key, parse_season_episode
 
 RESOLUTIONS = {"480P": 480, "576P": 576, "720P": 720, "1080P": 1080, "4K": 2160, "8K": 4320}
 SOURCES = {"REMUX", "BluRay", "WEB-DL", "WebRip", "HDTV"}

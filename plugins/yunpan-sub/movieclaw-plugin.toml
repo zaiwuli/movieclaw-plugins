@@ -1,7 +1,7 @@
 [plugin]
 id = "yunpan-sub"
 title = "云盘追更"
-version = "0.25.10"
+version = "0.25.11"
 entry = "cd2_115_sub"
 runtime = "inline"
 sdk = "^1.1"

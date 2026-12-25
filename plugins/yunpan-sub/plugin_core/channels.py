@@ -4,7 +4,7 @@ import time
 import httpx
 from typing import Any, Dict, List, Optional
 from providers import current_attempt, Client, ProviderError, safe_error
-from sources import fetch_tg_channel_with_meta
+from yunpan_sources import fetch_tg_channel_with_meta
 from .models import (
     KEY_TG_CURSORS, KEY_TG_CACHE_LEGACY, KEY_TG_CACHE_INDEX, KEY_TG_META, KEY_TG_CHANNEL_META,
     TG_TITLE_TTL_SECONDS, _tg_ch_key, PluginSettings, _trim_tg_cache,

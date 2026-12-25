@@ -5,7 +5,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 from .models import PublicError
 from providers import safe_error
-from sources import (
+from yunpan_sources import (
     Candidate, extract_candidates_from_text, normalize_title_key, parse_raw_title,
     parse_season_episode,
 )

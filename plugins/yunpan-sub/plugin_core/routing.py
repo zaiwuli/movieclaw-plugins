@@ -5,7 +5,7 @@ import time
 from typing import Any, Dict, List, Optional
 from providers import safe_error
 from cd2_client import CD2Error, normalize_cd2_path
-from sources import normalize_title_key, sanitize_filename
+from yunpan_sources import normalize_title_key, sanitize_filename
 from .models import _is_anime_from_genres, PluginSettings, PreviewRouteBody
 
 

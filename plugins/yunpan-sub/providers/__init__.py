@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 from .circuit import Circuit, current_attempt
 from cd2_client import CD2Error
-from sources import ProviderError, Candidate, RE_115_SHARE, parse_115_share_code, search_pansou, title_matches_resource
+from yunpan_sources import ProviderError, Candidate, RE_115_SHARE, parse_115_share_code, search_pansou, title_matches_resource
 
 NAMES = ('pansou', 'tg', 're0', 'nullbr')
 SOURCE_TIMEOUTS = {'nullbr': 8, 're0': 10, 'pansou': 12, 'tg': 20}

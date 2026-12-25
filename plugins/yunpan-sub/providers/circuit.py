@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 
 import httpx
-from sources import ProviderError
+from yunpan_sources import ProviderError
 
 current_attempt = ContextVar('provider_attempt', default=None)
 

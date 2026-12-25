@@ -15,7 +15,7 @@ from fastapi.routing import APIRoute
 from providers import Client, SECRETS, Nullbr, ResourceHit, safe_error
 from providers.re0 import Re0, budget
 from cd2_client import CD2Error
-from sources import (
+from yunpan_sources import (
     extract_candidates_from_text, qr_115_finish, qr_115_start, qr_115_status, test_tg_proxy_latency,
 )
 from .models import (

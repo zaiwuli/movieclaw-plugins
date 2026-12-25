@@ -16,7 +16,7 @@ from cd2_client import (
     CONFLICT_OVERWRITE, CONFLICT_SKIP, CD2File, OFFLINE_ERROR, OFFLINE_FINISHED, CD2Client, CD2Error,
     normalize_cd2_path, validate_safe_delete_path,
 )
-from sources import (
+from yunpan_sources import (
     AD_KEYWORDS, SUBTITLE_EXTS, VIDEO_EXTS, Candidate, check_115_share_snap, contains_other_season,
     extract_candidates_from_text, format_target_filename, is_ad_or_archive, is_special_episode,
     parse_season_episode, receive_115_share_via_cookie, score_media_quality, parse_115_share_code,

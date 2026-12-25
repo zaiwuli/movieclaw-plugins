@@ -15,7 +15,7 @@ from fastapi import HTTPException, Request
 from providers import NAMES, Circuit, SECRETS, aggregate, safe_error, endpoint
 from providers.re0 import Re0
 from cd2_client import CD2Client, CD2Error, normalize_cd2_path, validate_safe_delete_path
-from sources import (
+from yunpan_sources import (
     Candidate, contains_other_season, evaluate_candidate_match, extract_media_specs,
     extract_seasons_mentioned, extract_zh_episode_numbers,
     score_media_quality, parse_115_share_code, title_matches_resource,

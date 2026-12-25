@@ -3,7 +3,7 @@ import asyncio
 import time
 from providers import Client, ProviderError, Nullbr, safe_error
 from providers.re0 import Re0
-from sources import test_tg_proxy_latency
+from yunpan_sources import test_tg_proxy_latency
 
 
 class DiagnosticsMixin:

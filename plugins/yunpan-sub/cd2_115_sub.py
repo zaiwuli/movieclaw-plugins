@@ -19,7 +19,7 @@ _PLUGIN_ROOT = str(_Path(__file__).resolve().parent)
 if _PLUGIN_ROOT not in _sys.path:
     _sys.path.insert(0, _PLUGIN_ROOT)
 for _mod_name in list(_sys.modules):
-    if _mod_name in ("plugin_core", "providers", "cd2_client", "sources", "p115_strm") or _mod_name.startswith(("plugin_core.", "providers.", "p115_strm.")):
+    if _mod_name in ("plugin_core", "providers", "cd2_client", "yunpan_sources", "p115_strm") or _mod_name.startswith(("plugin_core.", "providers.", "p115_strm.")):
         _mod_file = getattr(_sys.modules.get(_mod_name), "__file__", None) or ""
         if _mod_file and "yunpan-sub" in _mod_file and not _os.path.abspath(_mod_file).startswith(_os.path.abspath(_PLUGIN_ROOT)):
             _sys.modules.pop(_mod_name, None)
@@ -51,7 +51,7 @@ from cd2_client import (
     CONFLICT_OVERWRITE, CONFLICT_SKIP, CD2File, OFFLINE_ERROR, OFFLINE_FINISHED, CD2Client, CD2Error,
     normalize_cd2_path, validate_safe_delete_path,
 )
-from sources import (
+from yunpan_sources import (
     AD_KEYWORDS, SUBTITLE_EXTS, VIDEO_EXTS, Candidate, ShareSnapResult, check_115_share_snap,
     contains_other_season, detect_anime_signal, evaluate_candidate_match,
     extract_candidates_from_text, extract_media_specs, fetch_tg_channel_with_meta,

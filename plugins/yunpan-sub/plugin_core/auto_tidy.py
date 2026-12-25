@@ -14,7 +14,7 @@ import httpx
 
 from p115_strm.sync_engine import start_targeted_scan
 from cd2_client import CD2File, CONFLICT_SKIP, normalize_cd2_path, normalize_sha1
-from sources import (SUBTITLE_EXTS, VIDEO_EXTS, RE_SEASON_DIR, evaluate_candidate_match,
+from yunpan_sources import (SUBTITLE_EXTS, VIDEO_EXTS, RE_SEASON_DIR, evaluate_candidate_match,
                      normalize_title_key, parse_raw_title, parse_season_episode, sanitize_filename)
 from .models import (AutoTidyConfig, ManualTidyArchiveBody, paths_overlap, tidy_path, PublicError, _trim_json_list,
                      KEY_AUTO_TIDY_CONFIG, KEY_AUTO_TIDY_LOG, KEY_AUTO_TIDY_SHA1)

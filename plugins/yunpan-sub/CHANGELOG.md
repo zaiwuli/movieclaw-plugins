@@ -1,3 +1,6 @@
+## 0.25.11 - 2026-12-25
+- **修复 `inline` 模式下与 `sub-115` 的顶层 `sources` 模块名冲突**：将 `sources.py` 重命名为 `yunpan_sources.py`，同步更新全插件导入与热更新防缓存清理列表（不再触碰 `sys.modules["sources"]`，避免与 `sub-115` 共享 Python 进程时互相污染或报 `ImportError: cannot import name 'ProviderError' from 'sources'`）。
+
 ## 0.25.10 - 2026-12-25
 - **消除 OpenAPI `Duplicate Operation ID` 启动警告**：将 `p115_strm/module.py` 的 `public_play` 与兼容路由 `compat_play` 的 `GET` / `HEAD` 拆分注册（`HEAD` 设 `include_in_schema=False`，`GET` 保留原 `operation_id` 与运行时行为），兼容 MovieClaw `v0.55.0+` 零警告启动。
 - **云端自动整理关闭时不再刷屏调度日志**：`auto_tidy` 未启用时启动阶段不再向宿主调度器注册 `yunpan-sub.auto_tidy` 定时任务；运行期在面板开启自动整理时立即拉起轻量内存兜底轮询（停用或卸载自动取消，重启后平滑交由宿主 300s 调度）。

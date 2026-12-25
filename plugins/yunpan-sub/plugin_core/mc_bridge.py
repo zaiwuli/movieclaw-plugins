@@ -20,7 +20,7 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from sources import parse_115_share_code, score_media_quality
+from yunpan_sources import parse_115_share_code, score_media_quality
 from providers import safe_error
 from providers.re0 import Re0
 
