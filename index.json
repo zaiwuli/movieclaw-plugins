@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-25T00:07:08Z",
+  "generated_at": "2026-12-25T00:19:08Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -5697,9 +5697,71 @@
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
       "downloads": 4,
-      "latest": "0.19.1",
-      "latest_stable": "0.19.1",
+      "latest": "0.25.10",
+      "latest_stable": "0.25.10",
       "versions": [
+        {
+          "version": "0.25.10",
+          "prerelease": false,
+          "released_at": "2026-12-25T00:07:34Z",
+          "yanked": null,
+          "notes": "- **消除 OpenAPI `Duplicate Operation ID` 启动警告**：将 `p115_strm/module.py` 的 `public_play` 与兼容路由 `compat_play` 的 `GET` / `HEAD` 拆分注册（`HEAD` 设 `include_in_schema=False`，`GET` 保留原 `operation_id` 与运行时行为），兼容 MovieClaw `v0.55.0+` 零警告启动。\n- **云端自动整理关闭时不再刷屏调度日志**：`auto_tidy` 未启用时启动阶段不再向宿主调度器注册 `yunpan-sub.auto_tidy` 定时任务；运行期在面板开启自动整理时立即拉起轻量内存兜底轮询（停用或卸载自动取消，重启后平滑交由宿主 300s 调度）。\n- **单次投递（`oneshot`）失效 115 分享链接不再死循环报错**：\n  - 通过 `/deliver` 投递一次性链接若首次转存即失败且无落盘/无离线任务，自动回滚清理孤儿订阅，不再残留 `active` 僵尸项；\n  - 存量 `oneshot` 直链 115 分享订阅若转存失败且无落盘/无离线任务，自动置为 `paused` 并保留失败诊断，停止每 30 分钟重复撞失效链。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/yunpan-sub-v0.25.10",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/yunpan-sub-v0.25.10/plugins/yunpan-sub",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/yunpan-sub-v0.25.10/plugins/yunpan-sub/README.md",
+            "sha256": "227b0cde55bfeba11d86211fd35c9c978025304fb09a4af64ac7f9a1804f2b53",
+            "size": 21237
+          },
+          "runtime": "inline",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-events": "^1.0",
+            "plugin-files": "^1.0",
+            "scheduled-tasks": "^1.1"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "search.titles",
+              "discover.get-title-details",
+              "subscriptions.preview-download-routing",
+              "subscriptions.list",
+              "subscriptions.get",
+              "subscriptions.set-tracking-state",
+              "subscriptions.list-active-downloads",
+              "subscriptions.search-missing-resources",
+              "dl.resolve-target",
+              "library.list",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "yunpan-sub-0.25.10.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/yunpan-sub-v0.25.10/yunpan-sub-0.25.10.mcplugin",
+              "sha256": "096fb55104c61b8d7cf1351c061aeb343009ccf6a3994b96f566cc6eca416974",
+              "size": 463825
+            }
+          ]
+        },
         {
           "version": "0.19.1",
           "prerelease": false,
