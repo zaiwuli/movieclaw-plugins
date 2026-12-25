@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-25T00:19:08Z",
+  "generated_at": "2026-12-25T04:56:15Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -5696,10 +5696,72 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 4,
-      "latest": "0.25.10",
-      "latest_stable": "0.25.10",
+      "downloads": 10,
+      "latest": "0.25.11",
+      "latest_stable": "0.25.11",
       "versions": [
+        {
+          "version": "0.25.11",
+          "prerelease": false,
+          "released_at": "2026-12-25T00:19:28Z",
+          "yanked": null,
+          "notes": "- **修复 `inline` 模式下与 `sub-115` 的顶层 `sources` 模块名冲突**：将 `sources.py` 重命名为 `yunpan_sources.py`，同步更新全插件导入与热更新防缓存清理列表（不再触碰 `sys.modules[\"sources\"]`，避免与 `sub-115` 共享 Python 进程时互相污染或报 `ImportError: cannot import name 'ProviderError' from 'sources'`）。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/yunpan-sub-v0.25.11",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/yunpan-sub-v0.25.11/plugins/yunpan-sub",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/yunpan-sub-v0.25.11/plugins/yunpan-sub/README.md",
+            "sha256": "227b0cde55bfeba11d86211fd35c9c978025304fb09a4af64ac7f9a1804f2b53",
+            "size": 21237
+          },
+          "runtime": "inline",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-events": "^1.0",
+            "plugin-files": "^1.0",
+            "scheduled-tasks": "^1.1"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "search.titles",
+              "discover.get-title-details",
+              "subscriptions.preview-download-routing",
+              "subscriptions.list",
+              "subscriptions.get",
+              "subscriptions.set-tracking-state",
+              "subscriptions.list-active-downloads",
+              "subscriptions.search-missing-resources",
+              "dl.resolve-target",
+              "library.list",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "yunpan-sub-0.25.11.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/yunpan-sub-v0.25.11/yunpan-sub-0.25.11.mcplugin",
+              "sha256": "7438999df91b2f8f15a10a730e302177dcd232881c780c98f121037ef5b5a4c0",
+              "size": 464101
+            }
+          ]
+        },
         {
           "version": "0.25.10",
           "prerelease": false,
