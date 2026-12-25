@@ -2,14 +2,17 @@
 import json
 import logging
 import re
+import unicodedata
+from itertools import combinations
+from cd2_client import normalize_cd2_path
 from typing import Annotated, Literal, Any, Dict, List, Optional
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator, AfterValidator
 from providers import NAMES
 
 
 PLUGIN_ID = "yunpan-sub"
-VERSION = "0.19.0"
+VERSION = PLUGIN_VERSION = "0.25.10"
 
 # Split-key PLUGIN_DATA storage (avoids MovieClaw's 64KB single-value hard limit)
 KEY_SETTINGS = "settings_v1"
@@ -24,8 +27,13 @@ KEY_TG_CHANNEL_META = "tg_ch_meta_v1"
 KEY_PENDING_INBOX = "pending_inbox_v1"
 KEY_LAST_POLL = "last_poll_v1"
 KEY_MC_BRIDGE = "mc_bridge_v1"
+KEY_MC_BRIDGE_SHARES = "mc_bridge_shares_v1"
 KEY_MC_DEAD_SHARES = "mc_dead_shares_v1"
 KEY_RE0_CHECKIN = "re0_checkin_v1"
+KEY_AUTO_TIDY_CONFIG = "auto_tidy_cfg_v1"
+KEY_AUTO_TIDY_LOG = "auto_tidy_log_v1"
+KEY_AUTO_TIDY_SHA1 = "auto_tidy_sha1_v1"
+KEY_ENHANCEMENTS = "enhancements_v1"
 
 TG_TITLE_TTL_SECONDS = 7 * 86400
 SNAPSHOT_COOLDOWN_SECONDS = 8 * 3600
@@ -88,6 +96,72 @@ MCBridgeUpgradeTarget = Literal["1080p", "2160p"]
 CleanupMode = Literal["keep_isolated", "clean_empty_only", "permanent_after_verify"]
 
 
+def tidy_path(value: str) -> str:
+    if (not value.startswith("/") or value != normalize_cd2_path(value) or value == "/"
+            or any(ord(c) < 32 for c in value) or any(p != p.strip() for p in value.split("/"))):
+        raise ValueError("请填写规范的 CD2 绝对路径")
+    return value
+
+
+def paths_overlap(a: str, b: str) -> bool:
+    left, right = (unicodedata.normalize("NFC", p).casefold().rstrip("/") + "/" for p in (a, b))
+    return left.startswith(right) or right.startswith(left)
+
+
+TidyPath = Annotated[str, Field(max_length=1024), AfterValidator(tidy_path)]
+TidyTerm = Annotated[str, Field(min_length=1, max_length=100)]
+
+
+class TidyCategoryRule(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: TidyTerm
+    media_type: Literal["any", "movie", "tv"] = "any"
+    genres: List[TidyTerm] = Field(default_factory=list, max_length=30)
+    countries: List[TidyTerm] = Field(default_factory=list, max_length=30)
+    keywords: List[TidyTerm] = Field(default_factory=list, max_length=30)
+    target_dir: TidyPath
+
+
+class ManualTidyArchiveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    source_path: str = Field(min_length=1)
+    tmdb_id: int = Field(ge=1)
+    media_type: Literal["movie", "tv"]
+    title: str = Field(min_length=1, max_length=300)
+    year: Optional[int] = Field(default=None, ge=1888, le=2100)
+    season: Optional[int] = Field(default=None, ge=1, le=99)
+    episode: Optional[int] = Field(default=None, ge=1, le=9999)
+    library_id: Optional[int] = Field(default=None, ge=1)
+
+
+class AutoTidyConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = False
+    source_dir: Literal[""] | TidyPath = ""
+    existing_dir: Literal[""] | TidyPath = ""
+    redundant_dir: Literal[""] | TidyPath = ""
+    interval_minutes: int = Field(30, ge=5, le=1440)
+    max_items_per_run: int = Field(20, ge=1, le=100)
+    min_video_mb: int = Field(50, ge=0, le=102400)
+    dedup_sha1: bool = True
+    dedup_library: bool = True
+    use_mc_routing: bool = True
+    category_rules: List[TidyCategoryRule] = Field(default_factory=list, max_length=50)
+    send_failed_to_inbox: bool = False
+    cleanup_empty_dirs: bool = False
+
+    @model_validator(mode="after")
+    def validate_folders(self):
+        folders = [self.source_dir, self.existing_dir, self.redundant_dir]
+        if not self.enabled and not any(folders) and not self.category_rules:
+            return self
+        if not all(folders) or any(paths_overlap(a, b) for a, b in combinations(folders, 2)):
+            raise ValueError("三个目录必须独立且不能嵌套")
+        if any(paths_overlap(rule.target_dir, folder) for rule in self.category_rules for folder in folders):
+            raise ValueError("分类目录不能与整理目录重叠")
+        return self
+
+
 class PluginSettings(BaseModel):
     staging_cleanup_mode: CleanupMode = "keep_isolated"
     enabled_providers: List[ProviderName] = ["pansou", "tg"]
@@ -112,7 +186,8 @@ class PluginSettings(BaseModel):
     nullbr_max_pages: int = Field(5, ge=1, le=30)
     cd2_endpoint: str = Field(default="http://127.0.0.1:19798", description="CloudDrive2 地址")
     cd2_token: str = Field(default="", description="CloudDrive2 Bearer API Token")
-    cookie_115: str = Field(default="", description="115 Cookie（可选，仅 /115open 转存分享链接时兜底，加密保存）")
+    reuse_strm_cookie: bool = False
+    cookie_115: str = Field(default="", description="115 Cookie（可选，用于 /115open 转存和自动整理指纹补全，加密保存）")
     staging_root: str = Field(default="/115/_mc_staging", description="CD2 暂存目录（必须与目标库同 115 挂载）")
     cd2_root_map: str = Field(
         default="",
@@ -144,6 +219,7 @@ class PluginSettings(BaseModel):
     mc_bridge_min_resolution: MCBridgeMinRes = Field(default="", description="网盘优先最低分辨率门槛（留空不限，可选 720p / 1080p / 2160p）")
     mc_bridge_require_chinese_sub: bool = Field(default=False, description="是否要求网盘资源含中字或国语配音（排除无中字/生肉）")
     mc_bridge_reject_cam: bool = Field(default=True, description="是否拦截枪版/TC/TS/CAM/抢先版，避免低质网盘截胡 PT 高码")
+    mc_bridge_first_check_allow_paid: bool = Field(default=False, description="首次查网盘无免费源时直接按单次积分上限解锁影巢 115 源（免费源始终优先，需影巢设为预算内自动）")
     mc_bridge_reclaim_allow_paid: bool = Field(default=False, description="阶梯兜底：平时严格免费，仅 PT 超时/卡死切回网盘时允许按低积分上限解锁（需影巢设为预算内自动）")
     mc_bridge_reclaim_max_points: int = Field(default=2, ge=0, le=50, description="阶梯兜底单条积分上限（不超过影巢全局单次上限）")
     mc_bridge_notify: bool = Field(default=True, description="MC 智能分流网盘秒存或超时切回网盘成功时推送 MovieClaw 原生精简战报通知（脱敏不含片名）")
@@ -195,6 +271,7 @@ class SettingsUpdateBody(BaseModel):
     nullbr_max_pages: Optional[int] = None
     cd2_endpoint: Optional[str] = None
     cd2_token: Optional[str] = Field(None, repr=False)
+    reuse_strm_cookie: Optional[bool] = None
     cookie_115: Optional[str] = Field(None, repr=False)
     staging_root: Optional[str] = None
     cd2_root_map: Optional[str] = None
@@ -224,6 +301,7 @@ class SettingsUpdateBody(BaseModel):
     mc_bridge_min_resolution: Optional[MCBridgeMinRes] = None
     mc_bridge_require_chinese_sub: Optional[bool] = None
     mc_bridge_reject_cam: Optional[bool] = None
+    mc_bridge_first_check_allow_paid: Optional[bool] = None
     mc_bridge_reclaim_allow_paid: Optional[bool] = None
     mc_bridge_reclaim_max_points: Optional[int] = Field(default=None, ge=0, le=50)
     mc_bridge_notify: Optional[bool] = None
@@ -365,6 +443,10 @@ class BatchBody(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     action: Literal["pause", "resume", "check"]
     ids: List[Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,128}$")]] = Field(min_length=1, max_length=30)
+
+
+class EnhancementToggleBody(BaseModel):
+    enabled: bool
 
 
 class PublicError(HTTPException):

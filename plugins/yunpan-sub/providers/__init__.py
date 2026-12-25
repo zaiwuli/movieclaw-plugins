@@ -226,7 +226,7 @@ class PanSou(BaseProvider):
             raise ProviderError('未配置 PanSou')
         rows = await search_pansou(self.client, s.pansou_url, query['q'], username=s.pansou_username,
                                    password=s.pansou_password, src=s.pansou_src, plugins=s.pansou_plugins,
-                                   channels=s.pansou_channels or query.get('channels') or s.tg_channels)
+                                   channels=s.pansou_channels or query.get('channels') or None)
         return [ResourceHit(**vars(c)) for c in rows]
 
 
@@ -241,20 +241,29 @@ class Telegram(BaseProvider):
         readonly = query.get('readonly', False)
         attempt = current_attempt.get()
         probing = attempt and attempt.circuit.probing
+        expected_titles = list(query.get('keywords') or ([query['q']] if query.get('q') else []))
+        for extra_k in ('original_title', 'english_title'):
+            ev = str(query.get(extra_k) or '').strip()
+            if ev and ev not in expected_titles:
+                expected_titles.append(ev)
         if automatic and not probing:
             rows = await engine._load_all_tg_cache(readonly=readonly)
             if not rows and not readonly:
                 await engine.sync_tg_channels(settings=s)
                 rows = await engine._load_all_tg_cache()
             rows = [r for r in rows if (not query.get('channels') or r.get('channel','').lower() in allowed) and
-                    title_matches_resource(r.get('title',''), query['keywords'])]
+                    title_matches_resource(r.get('title',''), expected_titles)]
         else:
             rows = []
         if not rows:
             for live in ([True] if probing or automatic or query.get('live') else [False, True]):
                 result = await engine.list_tg_cache(query=query['q'], limit=query.get('limit', 20), live=live, channels=channels, readonly=readonly)
                 self.errors = [e.get('error','TG 请求失败') for e in result.get('live_errors', [])]
-                rows = [r for r in result['items'] if not automatic or r.get('channel','').lower() in allowed]
+                rows = [
+                    r for r in result['items']
+                    if (not automatic or r.get('channel', '').lower() in allowed)
+                    and (not automatic or not expected_titles or title_matches_resource(r.get('title', ''), expected_titles))
+                ]
                 if rows:
                     break
         return [ResourceHit(r.get('link_type','115'), r.get('url') or '', r.get('password',''), r.get('title',''),

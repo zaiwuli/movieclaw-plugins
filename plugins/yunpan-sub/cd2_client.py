@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import posixpath
+import re
 import struct
 from urllib.parse import unquote
 from dataclasses import dataclass, field
@@ -143,6 +144,7 @@ class CD2File:
     full_path: str = ""
     size: int = 0
     is_directory: bool = False
+    sha1: str = ""
 
 
 @dataclass
@@ -252,6 +254,10 @@ def decode_system_info(buf: bytes) -> CD2SystemInfo:
     return info
 
 
+def normalize_sha1(value: str) -> str:
+    return value.lower() if isinstance(value, str) and re.fullmatch(r"[a-fA-F0-9]{40}", value) else ""
+
+
 def decode_cloud_file(buf: bytes) -> CD2File:
     item = CD2File()
     file_type = None
@@ -268,6 +274,20 @@ def decode_cloud_file(buf: bytes) -> CD2File:
             file_type = int(val)
         elif num == 30 and wt == 0:
             item.is_directory = bool(val)
+        elif num in (34, 70) and wt == 2:
+            # CloudDrive2 fileHashes map (field 70 on current CD2 builds, field 34 on legacy builds).
+            # Prefer explicit SHA1 (key==2) over a length-based fallback.
+            key, digest = None, ""
+            try:
+                for field_num, wire, data in _iter_fields(val):
+                    if field_num == 1 and wire == 0:
+                        key = data
+                    elif field_num == 2 and wire == 2:
+                        digest = normalize_sha1(data.decode("ascii", errors="replace"))
+            except CD2Error:
+                continue
+            if digest and (key == 2 or not item.sha1):
+                item.sha1 = digest
     if not item.is_directory and file_type == 0 and item.name:
         item.is_directory = True
     return item
@@ -596,6 +616,19 @@ class CD2Client:
         if not res.success:
             raise CD2Error("CD2 移动失败，请检查挂载、空间和目标目录权限")
         return res
+
+    async def safe_delete_empty_source_dir(self, target_path: str, source_dir: str) -> bool:
+        """Only remove an explicitly empty directory strictly below the pending root."""
+        target = validate_safe_delete_path(target_path, source_dir)
+        if target != target_path or source_dir != normalize_cd2_path(source_dir):
+            raise CD2Error("整理目录路径不规范，拒绝清理")
+        entry = await self.find_file_by_path(target)
+        if not entry or not entry.is_directory or entry.full_path != target:
+            return False
+        if await self.get_sub_files(target, force_refresh=True) != []:
+            return False
+        result = await self.safe_delete_staging(target, source_dir, permanent=False)
+        return result.success
 
     async def safe_delete_staging(self, target_path: str, staging_root: str, *, permanent: bool = False) -> CD2OpResult:
         """Delete a staging folder/file ONLY after passing strict staging-root whitelist checks."""

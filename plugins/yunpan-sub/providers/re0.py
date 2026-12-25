@@ -81,6 +81,48 @@ def mp_fields(raw):
     raise ProviderError("未找到影巢 OpenAPI Secret 和 Access Token")
 
 
+def _as_tag_list(val) -> list:
+    if isinstance(val, (list, tuple, set)):
+        return [str(x or '').strip() for x in val if str(x or '').strip()]
+    if isinstance(val, str) and val.strip():
+        return [val.strip()]
+    return []
+
+
+_RE0_DATE_NOISE_RE = re.compile(r'(?<!\d)(?:19|20)\d{2}[-/.年]\d{1,2}(?:[-/.月]\d{1,2}日?)?')
+
+
+def _format_re0_title(row: dict) -> str:
+    """Enrich bare RE0 title with structured resolution/source/subtitle/remark metadata."""
+    base = str(row.get('title') or row.get('name') or row.get('resource_name') or row.get('description') or '').strip()
+    tags = []
+    seen = set()
+    base_low = base.lower()
+    for field in ('video_resolution', 'resolution', 'source', 'subtitle_language', 'subtitle_type'):
+        for item in _as_tag_list(row.get(field)):
+            low = item.lower()
+            if low in seen or (base_low and low in base_low):
+                continue
+            seen.add(low)
+            tags.append(item)
+    size_txt = str(row.get('share_size') or '').strip()
+    if size_txt and size_txt.lower() not in base_low and size_txt.lower() not in seen:
+        tags.append(size_txt)
+        seen.add(size_txt.lower())
+    remark = str(row.get('remark') or '').strip()
+    if remark:
+        remark = _RE0_DATE_NOISE_RE.sub('', remark)
+        remark = re.sub(r'\s+', ' ', remark).strip(' ·-_|，,。.')
+        if len(remark) > 160:
+            remark = remark[:160].rstrip()
+        if remark.lower() in base_low:
+            remark = ''
+    if not tags and not remark:
+        return base
+    parts = [p for p in (base, ' '.join(tags), remark) if p]
+    return ' '.join(parts)
+
+
 class Re0(BaseProvider):
     @property
     def mp(self):
@@ -99,7 +141,14 @@ class Re0(BaseProvider):
         return bundle if isinstance(bundle, dict) else {}
 
     def _proxy_client(self, user_key):
-        return ProxyClient(self.client, self.proxy_base, self.cfg.re0_proxy_secret, user_key)
+        cache_key = (self.proxy_base, self.cfg.re0_proxy_secret, user_key)
+        cached = getattr(self, '_cached_proxy_client', None)
+        if cached is not None and getattr(self, '_cached_proxy_key', None) == cache_key:
+            return cached
+        cli = ProxyClient(self.client, self.proxy_base, self.cfg.re0_proxy_secret, user_key)
+        self._cached_proxy_client = cli
+        self._cached_proxy_key = cache_key
+        return cli
 
     async def proxy_request(self, path, body=None):
         bundle = await self.proxy_bundle()
@@ -620,8 +669,10 @@ class Re0(BaseProvider):
         for row in rows or []:
             if str(row.get('pan_type')) != '115':
                 continue
+            if str(row.get('validate_status') or '').strip().lower() == 'invalid':
+                continue
             slug = slug_of(str(row.get('slug') or row.get('share_url') or row.get('url') or ''))
-            title = str(row.get('title') or row.get('name') or row.get('resource_name') or row.get('description') or '')
+            title = _format_re0_title(row)
             hit = ResourceHit('115', '', title=title, slug=slug, points=price(row))
             saved = await self.read(self.key(slug), {}) if slug else {}
             if saved.get('pending') and saved.get('points') != 0:

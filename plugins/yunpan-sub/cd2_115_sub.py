@@ -1,4 +1,4 @@
-"""MovieClaw 115 云盘追更订阅插件 (CloudDrive2 Bearer Token 版, v0.19.0).
+"""MovieClaw 115 云盘追更订阅插件 (CloudDrive2 Bearer Token + 内嵌影音增强三合一版, v0.24.0).
 
 零本地挂载、零第三方额外依赖：
 - 分库：优先直通 MovieClaw 原生 ``subscriptions.preview-download-routing``，严格按 ``is_default`` 兜底
@@ -6,7 +6,23 @@
 - 兜底：``/deliver`` 三档置信度闸门，歧义/低置信/合集包绝不静默进正式库，落入待确认收件箱
 - 搬运：CloudDrive2 gRPC-Web API（串行限速、实盘查重、单季隔离/多季自动分目录、可选洗版替换）
 - 入库：MovieClaw HOST_OPS 定向目录扫描（严禁触发全库扫描）
+- 内嵌增强（runtime=inline）：内置「网盘秒传优先 + 跨库让路」与「其他库适配网易爆米花」，停用或卸载自动无痕还原
 """
+
+# Ensure package directory is importable under MovieClaw's inline loader (`_inline` only
+# appends `path/vendor` to sys.path) and evict stale submodules when upgraded in-process.
+import os as _os
+import sys as _sys
+from pathlib import Path as _Path
+
+_PLUGIN_ROOT = str(_Path(__file__).resolve().parent)
+if _PLUGIN_ROOT not in _sys.path:
+    _sys.path.insert(0, _PLUGIN_ROOT)
+for _mod_name in list(_sys.modules):
+    if _mod_name in ("plugin_core", "providers", "cd2_client", "sources", "p115_strm") or _mod_name.startswith(("plugin_core.", "providers.", "p115_strm.")):
+        _mod_file = getattr(_sys.modules.get(_mod_name), "__file__", None) or ""
+        if _mod_file and "yunpan-sub" in _mod_file and not _os.path.abspath(_mod_file).startswith(_os.path.abspath(_PLUGIN_ROOT)):
+            _sys.modules.pop(_mod_name, None)
 
 # Keep historical imports available to MovieClaw and existing integrations.
 import asyncio
@@ -45,7 +61,8 @@ from sources import (
     parse_115_share_code, test_tg_proxy_latency, title_matches_resource,
 )
 from plugin_core.models import (
-    PLUGIN_ID, VERSION, BatchBody, EpisodeAction, KEY_SETTINGS, KEY_SUBS_LEGACY, KEY_SUB_INDEX, KEY_TG_CURSORS,
+    AutoTidyConfig, ManualTidyArchiveBody, TidyCategoryRule, KEY_AUTO_TIDY_CONFIG, KEY_AUTO_TIDY_LOG, KEY_AUTO_TIDY_SHA1,
+    PLUGIN_ID, VERSION, PLUGIN_VERSION, BatchBody, EpisodeAction, KEY_SETTINGS, KEY_SUBS_LEGACY, KEY_SUB_INDEX, KEY_TG_CURSORS,
     KEY_TG_CACHE_LEGACY, KEY_TG_CACHE, KEY_TG_CACHE_INDEX, KEY_TG_META, KEY_TG_CHANNEL_META,
     KEY_PENDING_INBOX, KEY_LAST_POLL, KEY_MC_BRIDGE, TG_TITLE_TTL_SECONDS, SNAPSHOT_COOLDOWN_SECONDS,
     RE0_MAX_RESOLVES_PER_CHECK, DEFAULT_TG_CHANNELS, DEFAULT_TG_CHANNEL_NAMES, logger, _sub_key,
@@ -74,7 +91,7 @@ class SubEngine(_SubEngine):
 # ---------------------------------------------------------------------------
 
 try:
-    from movieclaw_api.plugins.keys import PLUGIN_DATA, PLUGIN_ROUTES
+    from movieclaw_api.plugins.keys import PLUGIN_DATA, PLUGIN_FILES, PLUGIN_ROUTES
     from movieclaw_scheduler import SCHEDULED_TASKS, TaskDefinition, TriggerType
     from movieclaw_sdk import Context, net, plugin
     from movieclaw_sdk.events import PLUGIN_EVENTS, plugin_event
@@ -108,8 +125,10 @@ if plugin is not None:
 
     @plugin(
         PLUGIN_ID,
-        title="115 云盘追更订阅 (CD2)",
-        inject=(PLUGIN_DATA, HOST_OPS, PLUGIN_ROUTES, PLUGIN_EVENTS),
+        title="媒体中心",
+        inject=(PLUGIN_DATA, HOST_OPS, PLUGIN_ROUTES, PLUGIN_EVENTS, PLUGIN_FILES),
+        reloadable=True,
+        disableable=True,
         permissions=(
             "search.titles",
             "discover.get-title-details",
@@ -126,6 +145,7 @@ if plugin is not None:
     )
     async def apply(ctx: Context) -> None:
         store = ctx.use(PLUGIN_DATA).scoped(ctx)
+        files = ctx.use(PLUGIN_FILES).scoped(ctx)
         ops = await ctx.use(HOST_OPS).client(ctx)
         routes = ctx.use(PLUGIN_ROUTES)
         publisher = None
@@ -157,6 +177,11 @@ if plugin is not None:
             log=ctx.logger,
         )
 
+        # Apply built-in inline enhancements (rapid-first upload + Jellyfin video-as-movie)
+        # and guarantee exact host restoration on disable/reload/uninstall.
+        await engine.enhancements.startup()
+        ctx.effect(engine.enhancements.shutdown, label="restore-cd2-inline-enhancements")
+
         async def scheduled_poll() -> None:
             stat = await engine.poll_all()
             ctx.logger.info(
@@ -178,7 +203,37 @@ if plugin is not None:
             ),
         )
 
+        tidy_cfg = await engine.get_auto_tidy_config()
+        if tidy_cfg.enabled:
+            engine._tidy_host_scheduled = True
+            ctx.contribute(
+                SCHEDULED_TASKS,
+                "auto_tidy",
+                TaskDefinition(
+                    key=f"{ctx.entry_id}.auto_tidy",
+                    title="115 云端自动整理",
+                    handler=engine.auto_tidy_tick,
+                    default_trigger_type=TriggerType.INTERVAL,
+                    default_interval_seconds=300,
+                ),
+            )
+        ctx.effect(engine.stop_auto_tidy_loop, label="stop-auto-tidy-fallback")
+
         routes.mount(ctx, build_router(engine))
+
+        from p115_strm import setup_p115_strm
+        p115_ctx = await setup_p115_strm(
+            ctx,
+            store,
+            ops,
+            files,
+            routes,
+            plugin_id=PLUGIN_ID,
+            legacy_compat_id="p115-library",
+        )
+
+        engine.set_strm_archive_hook(p115_ctx['life'].trigger_event_sync)
+        engine.set_strm_cookie_getter(lambda: p115_ctx['cfg'].cookie.get_secret_value())
 
         # Subscribe to MovieClaw native subscription domain events (Scheme A: official SDK events).
         try:
@@ -192,16 +247,16 @@ if plugin is not None:
             )
             if callable(getattr(ctx, "on", None)):
                 async def _on_created(payload: Any) -> None:
-                    await engine.on_mc_subscription_event("created", payload)
+                    engine.dispatch_mc_event_background("created", payload)
 
                 async def _on_more_episodes(payload: Any) -> None:
-                    await engine.on_mc_subscription_event("more_episodes", payload)
+                    engine.dispatch_mc_event_background("more_episodes", payload)
 
                 async def _on_dl_started(payload: Any) -> None:
                     await engine.on_mc_subscription_event("download_started", payload)
 
                 async def _on_dl_stuck(payload: Any) -> None:
-                    await engine.on_mc_subscription_event("download_stuck", payload)
+                    engine.dispatch_mc_event_background("download_stuck", payload)
 
                 async def _on_deleted(payload: Any) -> None:
                     await engine.on_mc_subscription_event("deleted", payload)

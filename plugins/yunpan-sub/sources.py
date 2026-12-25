@@ -703,25 +703,88 @@ def title_matches_resource(resource_title: str, expected_titles: Iterable[str]) 
     return False
 
 
-def contains_other_season(name: str, target_season: int) -> bool:
-    """Return True if filename/title explicitly marks a DIFFERENT season from ``target_season``."""
+def extract_seasons_mentioned(name: str) -> set[int]:
+    """Extract all season numbers explicitly mentioned in a release/share title (supporting ranges like S01-S02)."""
     text = str(name or "")
     if not text:
-        return False
+        return set()
     seasons_found: set[int] = set()
+    # Multi-season ranges: S01-S02, S01~03, 1-3季, 第1-3季
+    for m in re.finditer(r"(?<![A-Za-z0-9])[Ss]0*(\d{1,2})\s*[-~—–至]+\s*[Ss]?0*(\d{1,2})(?![A-Za-z0-9])", text):
+        a, b = int(m.group(1)), int(m.group(2))
+        if 1 <= a <= b <= 50:
+            seasons_found.update(range(a, b + 1))
+    for m in re.finditer(r"第?\s*([0-9一二三四五六七八九十两]{1,3})\s*[-~—–至]+\s*([0-9一二三四五六七八九十两]{1,3})\s*季", text):
+        a, b = _chinese_number(m.group(1)), _chinese_number(m.group(2))
+        if a is not None and b is not None and 1 <= a <= b <= 50:
+            seasons_found.update(range(a, b + 1))
+    for m in re.finditer(r"全\s*([0-9一二三四五六七八九十两]{1,3})\s*季", text):
+        n = _chinese_number(m.group(1))
+        if n is not None and 1 <= n <= 50:
+            seasons_found.update(range(1, n + 1))
+    # Directory / SxxExx / Season N / 第N季 / standalone S01 (e.g. "S01.2160p", "S01全", "S01-REMUX")
     for m in re.finditer(r"(?:^|/)[Ss](\d{1,2})(?=/)", text):
-        seasons_found.add(int(m[1]))
+        v = int(m.group(1))
+        if 1 <= v <= 50:
+            seasons_found.add(v)
     for m in re.finditer(r"[Ss](\d{1,2})\s*[-_. ]?[Ee][Pp]?\d{1,4}", text):
-        seasons_found.add(int(m.group(1)))
+        v = int(m.group(1))
+        if 1 <= v <= 50:
+            seasons_found.add(v)
+    for m in re.finditer(r"(?<![A-Za-z0-9])[Ss]0*(\d{1,2})(?![A-Za-z0-9])", text):
+        v = int(m.group(1))
+        if 1 <= v <= 50:
+            seasons_found.add(v)
     for m in re.finditer(r"(?<![A-Za-z0-9])[Ss]eason\s*0*(\d{1,2})(?![0-9])", text, re.I):
-        seasons_found.add(int(m.group(1)))
+        v = int(m.group(1))
+        if 1 <= v <= 50:
+            seasons_found.add(v)
     for m in re.finditer(r"第\s*([0-9一二三四五六七八九十两]{1,4})\s*季", text):
         v = _chinese_number(m.group(1))
-        if v is not None:
+        if v is not None and 1 <= v <= 50:
             seasons_found.add(v)
+    return seasons_found
+
+
+def contains_other_season(name: str, target_season: int) -> bool:
+    """Return True if filename/title explicitly marks a DIFFERENT season from ``target_season``."""
+    seasons_found = extract_seasons_mentioned(name)
     if not seasons_found:
         return False
     return target_season not in seasons_found
+
+
+def extract_zh_episode_numbers(title: str, *, upper: int = 1000) -> set[int]:
+    """Extract explicit Chinese/numeric episode numbers/ranges (e.g. 更4, 更新至10集, 05-14集, 第十一集)."""
+    text = str(title or "")
+    if not text or upper <= 0:
+        return set()
+    eps: set[int] = set()
+    cap = min(int(upper), 1000)
+    # 1. Explicit numeric ranges with 集/话/期: "05-14集", "1-14集", "1--32全集", "第01~12话"
+    for m in re.finditer(r"(?<!\d)(?:第\s*)?0*(\d{1,4})\s*(?:[-~—–至]+|\+)\s*0*(\d{1,4})\s*(?:全?集|话|話|期)", text):
+        a, b = int(m.group(1)), int(m.group(2))
+        if 1 <= a <= b <= cap:
+            eps.update(range(a, b + 1))
+    # 2. Cumulative markers: "更新至10集", "更至10集", "更至10", "全22集", "共24集", "更4" (reject "更4K"/"更1080P")
+    for m in re.finditer(r"(?:更新至|更至|全|共)\s*([0-9一二三四五六七八九十百两]{1,5})\s*(?:集|话|話|期)?(?![A-Za-z0-9])", text):
+        # Skip "全X季" (handled by season parser) and "全集" without number
+        after = text[m.end():m.end() + 1]
+        if after == "季":
+            continue
+        n = _chinese_number(m.group(1))
+        if n is not None and 1 <= n <= cap:
+            eps.update(range(1, n + 1))
+    for m in re.finditer(r"(?<![更a-zA-Z0-9])更\s*0*(\d{1,4})\s*(?:集|话|話|期)?(?![A-Za-z0-9])", text):
+        n = int(m.group(1))
+        if 1 <= n <= cap:
+            eps.update(range(1, n + 1))
+    # 3. Single Chinese/numeric episode: "第十一集", "第6集", "第12话"
+    for m in re.finditer(r"第\s*([0-9一二三四五六七八九十百两]{1,5})\s*(?:集|话|話|期)", text):
+        n = _chinese_number(m.group(1))
+        if n is not None and 1 <= n <= cap:
+            eps.add(n)
+    return eps
 
 
 def is_special_episode(filename: str) -> bool:
@@ -729,11 +792,99 @@ def is_special_episode(filename: str) -> bool:
     return bool(RE_SPECIAL_EPISODE.search(str(filename or "")))
 
 
+_RE_TMDB_TAG = re.compile(r"(?:\{|\[|\(|(?<![a-z0-9]))tmdb(?:id)?[\s_:=/-]+(\d{2,9})(?![0-9])", re.I)
+_RE_SERIES_FOR_MOVIE = re.compile(
+    r"(?<![A-Za-z0-9])[Ss]0?[1-9]\d?(?:\s*[-_. ]?[Ee][Pp]?\d{1,4})?(?![A-Za-z0-9])"
+    r"|(?<![A-Za-z0-9])[Ee][Pp]0?\d{1,3}(?![A-Za-z0-9])"
+    r"|(?<![A-Za-z0-9])[Ss]eason\s*0?[1-9]\d?(?![0-9])"
+    r"|第\s*[0-9一二三四五六七八九十两]{1,4}\s*季"
+    r"|(?:全|更新至|更至|共)\s*\d{1,4}\s*集",
+    re.I,
+)
+_CJK_ALLOWED_SUFFIX = re.compile(
+    r"^(?:第[0-9一二三四五六七八九十两]{1,4}[季部集话回]|剧场版|电影版|真人版|动画版|无删减|加长版|导演剪辑|未删减|蓝光|高码|国语|粤语|中字|全集|合集|番外|完结)"
+)
+
+
+def extract_tmdb_ids(text: str) -> set[int]:
+    """Extract explicit TMDB ID tags such as ``{tmdbid-253797}`` or ``{tmdb-1303034}``."""
+    out: set[int] = set()
+    for m in _RE_TMDB_TAG.finditer(str(text or "")):
+        try:
+            v = int(m.group(1))
+            if v > 0:
+                out.add(v)
+        except ValueError:
+            pass
+    return out
+
+
+def looks_like_series(text: str) -> bool:
+    """Return True if title/filename carries explicit TV-series season/episode markers."""
+    return bool(_RE_SERIES_FOR_MOVIE.search(str(text or "")))
+
+
+def strict_title_matches(resource_text: str, expected_titles: Iterable[str]) -> bool:
+    """Strict title match blocking short-word/description false hits (e.g. TG full-text matches)."""
+    raw_res = str(resource_text or "").strip()
+    if not raw_res:
+        return False
+    # Check both first line (title line) and cleaned title; ignore trailing long synopses
+    first_line = raw_res.splitlines()[0].strip()
+    cleaned = extract_clean_title(first_line) or first_line
+    targets = [first_line, cleaned]
+    if len(raw_res) <= 180:
+        targets.append(raw_res)
+
+    def _is_cjk(ch: str) -> bool:
+        return bool(ch) and ("\u3400" <= ch <= "\u9fff")
+
+    def _is_word(ch: str) -> bool:
+        return bool(ch) and (ch.isalnum() or _is_cjk(ch))
+
+    for candidate_seg in targets:
+        norm_res = unicodedata.normalize("NFKC", html.unescape(candidate_seg)).translate(_T2S_TABLE).casefold()
+        comp_res = _WORD_SPLIT_RE.sub(" ", norm_res).strip()
+        if not comp_res:
+            continue
+        for raw_t in expected_titles:
+            if not raw_t:
+                continue
+            norm_t = unicodedata.normalize("NFKC", html.unescape(str(raw_t))).translate(_T2S_TABLE).casefold()
+            comp_t = _WORD_SPLIT_RE.sub(" ", norm_t).strip()
+            if not comp_t:
+                continue
+            has_cjk = bool(re.search(r"[\u3400-\u9fff]", comp_t))
+            start = 0
+            while True:
+                idx = comp_res.find(comp_t, start)
+                if idx < 0:
+                    break
+                prev_ch = comp_res[idx - 1] if idx > 0 else ""
+                nxt_idx = idx + len(comp_t)
+                nxt_ch = comp_res[nxt_idx] if nxt_idx < len(comp_res) else ""
+                if not _is_word(prev_ch) and not _is_word(nxt_ch):
+                    return True
+                if has_cjk and len(comp_t) >= 2:
+                    # Reject embedded CJK inside a different title like "幸福伽菜子的快乐..."
+                    # Allow only clean left boundary (non-CJK) and either non-CJK right or known suffix
+                    left_ok = not _is_cjk(prev_ch)
+                    rest_right = comp_res[nxt_idx:]
+                    right_ok = (not _is_cjk(nxt_ch)) or bool(_CJK_ALLOWED_SUFFIX.match(rest_right))
+                    if left_ok and right_ok:
+                        return True
+                start = idx + 1
+    return False
+
+
 def evaluate_candidate_match(
     text: str,
     *,
     sub_title: str,
     sub_year: int | None = None,
+    sub_tmdb_id: int | None = None,
+    sub_alt_titles: Iterable[str] | None = None,
+    require_title_match: bool = False,
     kind: str = "tv",
     is_anime: bool = False,
     season: int = 1,
@@ -742,7 +893,7 @@ def evaluate_candidate_match(
     exclude_keywords: Iterable[str] | None = None,
     has_homonym_conflict: bool = False,
 ) -> tuple[bool, str, int]:
-    """Apply the 4 anti-mismatch defenses (Year / Anime↔Live mutex / Season / Keywords+Homonym).
+    """Apply anti-mismatch defenses (TMDB ID / Movie↔Series / Title / Year / Anime↔Live / Season / Keywords).
 
     Returns ``(accepted, reason_code, bonus_score)``.
     """
@@ -751,6 +902,40 @@ def evaluate_candidate_match(
         return True, "ok", 0
     low = raw.lower()
     bonus = 0
+
+    # Defense 0a: explicit TMDB ID tag must match when present
+    found_tmdbs = extract_tmdb_ids(raw)
+    tmdb_confirmed = False
+    if sub_tmdb_id and found_tmdbs:
+        try:
+            expected_id = int(sub_tmdb_id)
+        except (TypeError, ValueError):
+            expected_id = 0
+        if expected_id > 0:
+            if expected_id not in found_tmdbs:
+                return False, "tmdb_mismatch", 0
+            tmdb_confirmed = True
+            bonus += 50
+
+    # Defense 0b: movie subscription must NEVER accept TV-series season/episode shares
+    if kind == "movie" and looks_like_series(raw):
+        return False, "series_excluded_for_movie", 0
+
+    # Defense 0c: strict title verification for non-TMDB sources / share snapshots
+    if require_title_match and not tmdb_confirmed:
+        expected_titles = [sub_title, *(sub_alt_titles or ())]
+        if any(str(t or "").strip() for t in expected_titles):
+            # Generic season-only folder names (e.g. "Season 01" / "S01") carry no work title;
+            # skip title rejection on them when candidate title itself already matched.
+            generic_folder = bool(re.fullmatch(
+                r"(?:[Ss](?:eason)?\s*0*\d{1,2}|第\s*[0-9一二三四五六七八九十两]{1,4}\s*季|4[Kk]|2160[Pp]|1080[Pp]|720[Pp]|BD|BluRay|WEB-DL|合集|正片|\s)+",
+                raw,
+                re.I,
+            ))
+            if not generic_folder and not strict_title_matches(raw, expected_titles):
+                return False, "title_mismatch", 0
+            if not generic_folder:
+                bonus += 15
 
     # Defense 4a: explicit exclude / include keywords
     for ex in exclude_keywords or ():

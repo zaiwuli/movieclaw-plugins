@@ -119,10 +119,15 @@ class RoutingMixin:
             if k:
                 title_counts[k] = title_counts.get(k, 0) + 1
 
-        # Enrich top items lacking genres or involved in homonym conflicts via discover.get-title-details
+        # Enrich top items lacking genres/original_title/country or involved in homonym conflicts via discover.get-title-details
         to_enrich = [
             it for it in normalized[:6]
-            if it.get("title_ref") and (not it.get("genres") or title_counts.get(normalize_title_key(it.get("title") or ""), 0) > 1)
+            if it.get("title_ref") and (
+                not it.get("genres")
+                or not it.get("original_title")
+                or not it.get("country")
+                or title_counts.get(normalize_title_key(it.get("title") or ""), 0) > 1
+            )
         ]
         if to_enrich:
             details_list = await asyncio.gather(
@@ -140,8 +145,34 @@ class RoutingMixin:
                     it["genres"] = genres
                 if _is_anime_from_genres(genres, genre_ids):
                     it["is_anime"] = True
-                if meta_obj.get("aliases"):
-                    it["aliases"] = meta_obj["aliases"]
+                orig = t_obj.get("original_title") or det.get("original_title") or meta_obj.get("original_title")
+                if orig and not it.get("original_title"):
+                    it["original_title"] = str(orig).strip()
+                eng = meta_obj.get("english_title") or t_obj.get("english_title") or det.get("english_title")
+                if eng and not it.get("english_title"):
+                    it["english_title"] = str(eng).strip()
+                raw_aliases = []
+                for bucket in (it.get("aliases"), meta_obj.get("aliases"), det.get("aliases")):
+                    if isinstance(bucket, list):
+                        raw_aliases.extend(bucket)
+                    elif bucket:
+                        raw_aliases.append(bucket)
+                raw_aliases.extend((meta_obj.get("chinese_title"), t_obj.get("title")))
+                aliases: List[str] = []
+                seen_aliases = set()
+                for raw_a in raw_aliases:
+                    if isinstance(raw_a, dict):
+                        raw_a = raw_a.get("name") or raw_a.get("title")
+                    s = str(raw_a or "").strip()
+                    if s and s not in seen_aliases:
+                        seen_aliases.add(s)
+                        aliases.append(s)
+                if aliases:
+                    it["aliases"] = aliases
+                for ckey in ("country", "countries", "origin_country", "production_countries"):
+                    cval = meta_obj.get(ckey) or t_obj.get(ckey) or det.get(ckey)
+                    if cval and not it.get(ckey):
+                        it[ckey] = cval
 
         # Flag homonym conflict when same normalized title appears with both anime and live-action (or multiple TV entries)
         by_norm: Dict[str, List[Dict[str, Any]]] = {}

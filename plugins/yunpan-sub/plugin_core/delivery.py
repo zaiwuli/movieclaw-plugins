@@ -306,7 +306,14 @@ class DeliveryMixin:
             "last_landed_at": 0,
         }
         await self.save_sub(sub)
-        run_res = await self.process_subscription(sub["id"])
+        try:
+            run_res = await self.process_subscription(sub["id"])
+        except Exception:
+            if mode == "oneshot":
+                latest = await self.get_sub(sub["id"])
+                if latest and not latest.get("landed_files") and not latest.get("pending_offline"):
+                    await self.delete_sub(sub["id"])
+            raise
         return {
             "recognized": True,
             "status": "ingested",
@@ -337,7 +344,7 @@ class DeliveryMixin:
                     libraries = []
                 if not any(str(lib.get("id")) == str(body.library_id) for lib in libraries):
                     raise PublicError(409, "当前所选目标库暂不可用，请刷新媒体库列表或改选可用库后再确认")
-            entry = await self.remove_pending_inbox(item_id)
+            entry = await self.remove_pending_inbox(item_id, for_transfer=True)
             if not entry:
                 raise PublicError(404, "待确认条目不存在或已处理")
             effective_best_version = settings.default_best_version
@@ -348,7 +355,7 @@ class DeliveryMixin:
             title=entry.get("guessed_title", ""),
             source="inbox",
         )
-        return await self._create_and_run_delivered_sub(
+        result = await self._create_and_run_delivered_sub(
             title=body.title.strip(),
             kind=body.kind,
             year=body.year,
@@ -363,3 +370,6 @@ class DeliveryMixin:
             allow_multi_season=body.allow_multi_season,
             best_version=effective_best_version,
         )
+        if (result.get('result') or {}).get('landed'):
+            self._notify_strm_archived('inbox')
+        return result

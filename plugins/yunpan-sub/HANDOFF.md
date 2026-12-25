@@ -1,8 +1,12 @@
-# `cd2-115-sub` 开发交接文档（AI 续开发指南）
+# `yunpan-sub` 开发交接文档（AI 续开发指南）
 
-> **当前版本**：`v0.19.0`（2026-12-22）
-> **目标宿主**：MovieClaw 侧边栏插件（`runtime = "process"`, `sdk = "^1.1"`）  
+> **当前版本**：`v0.25.10`（2026-12-24）
+> **目标宿主**：MovieClaw 侧边栏插件（`runtime = "inline"`, `sdk = "^1.1"`，内置融合网盘秒传优先与爆米花适配）  
 > **核心定位**：基于 CloudDrive2 Bearer Token（+ 可选 115 Cookie/扫码）的 115 云盘影视追更订阅与 MovieClaw 原生订阅智能分流插件；**零本地 FUSE 挂载，零第三方 Python 额外依赖**（仅使用 MovieClaw 运行时自带的 `fastapi`、`httpx`、`pydantic` 和 Python 标准库）。
+
+### v0.23.1 前端维护
+
+STRM 运行状态与配置分开加载。五个配置区独立记录编辑版本，程序回填目录须触发 input。草稿只在当前页面内保留。浏览器回归使用离线模拟接口测试慢响应、失败重试和账号脱敏。
 
 ---
 
@@ -19,11 +23,13 @@
 ## 1. 目录结构与文件职责
 
 ```text
-cd2-115-sub/
-├── movieclaw-plugin.toml   # 插件元数据（0.8.0）、HOST_OPS 权限与通知事件声明（含 pending 事件）
+yunpan-sub/
+├── movieclaw-plugin.toml   # 插件元数据（0.25.10，runtime="inline"）、HOST_OPS 权限与通知事件声明
 ├── store.json              # 插件商店摘要元数据
-├── cd2_115_sub.py          # MovieClaw 注册、调度和旧版符号再导出
+├── cd2_115_sub.py          # MovieClaw 注册、调度、内嵌增强挂载和旧版符号再导出
 ├── plugin_core/
+│   ├── auto_tidy.py        # 待整理目录发现、双层查重、手动指认归档、移动及定向扫描（含 409 重试）
+│   ├── enhancements.py     # 内嵌融合增强：网盘秒传优先（drive-rapid-first）+ 爆米花适配（jellyfin-video-as-movie）
 │   ├── models.py           # 配置、请求校验、版本与数据键
 │   ├── routing.py          # 作品查询、媒体库选择与路径映射
 │   ├── transfer.py         # 选集、字幕、洗版、核验清理、真实体积与只读预演
@@ -33,17 +39,26 @@ cd2-115-sub/
 │   ├── episodes.py         # 只读分季矩阵、汇总与单集范围校验
 │   ├── channels.py         # TG 缓存与频道同步
 │   ├── delivery.py         # 投递与待确认收件箱
-│   ├── engine.py           # 订阅调度、存储迁移、批量操作与锁
+│   ├── engine.py           # 订阅调度、统一 Cookie 复用、STRM 联动钩子、批量操作与锁
 │   └── routes.py           # FastAPI 路由与请求错误脱敏
+├── p115_strm/              # 内嵌 115 STRM + 分享直连 302 播放引擎（含旧版 p115-library 兼容播放路由与统计）
+│   ├── module.py           # 路由挂载、302/中转播放与 play_stats、异步存量重写任务
+│   ├── life_strm.py        # 生活事件实时监听、3s 缓冲触发与定时增量兜底
+│   ├── sync_engine.py      # 自有库/分享 STRM 同步引擎与定向扫库（含 409 重试）
+│   ├── share_playback.py   # 按需单文件接收与批量到期缓存清理
+│   └── drive_api.py        # 115 Web/App/M115/RSA/ECDH 协议与直链签名缓存
 ├── providers/              # 多源聚合、站点限速与影巢授权预算
 │   └── circuit.py          # 进程内熔断、退避及单次恢复试探
 ├── cd2_client.py           # 纯 Python proto3 编解码 + CloudDrive2 gRPC-Web 客户端（含洗版后安全删旧文件）
 ├── sources.py              # PanSou/TG 抓取、4级频道抓名、统一片名清洗、质量打分、4道防串片校验、115 Cookie/扫码
 ├── web/
-│   ├── index.html          # 单文件前端 UI、矩阵与预演抽屉
+│   ├── index.html          # 纯结构 HTML（含应用内确认/输入弹窗、手动指认归档弹窗、移动端 5 格底栏与上滑菜单）
+│   ├── app.css             # 深浅双主题与移动端样式
+│   ├── core.js             # 追更、分流、整理、设置与弹窗控制器
+│   ├── p115-hub.js         # 115 STRM、分享直连、目录树选择器与播放诊断前端
 │   ├── icon.svg            # 侧边栏图标
 │   └── manifest.webmanifest
-├── CHANGELOG.md            # 版本变更记录（至 v0.8.0）
+├── CHANGELOG.md            # 版本变更记录（至 v0.25.0）
 ├── HANDOFF.md              # 本交接文档
 └── README.md               # 用户使用说明
 ```
@@ -99,7 +114,17 @@ cd2-115-sub/
 
 ---
 
-## 3. 后端 API 路由一览（前缀 `/api/v1/plugins/cd2-115-sub`）
+### 2.5 云端自动整理
+
+独立任务每分钟检查是否启用和到期。配置、统计和最近 1000 个文件指纹分别使用 auto_tidy_cfg_v1、auto_tidy_log_v1 和 auto_tidy_sha1_v1。GET /auto-tidy/config、PUT /auto-tidy/config、GET /auto-tidy/status、POST /auto-tidy/dry-run、POST /auto-tidy/run 和 POST /auto-tidy/reset-sha1 共用宿主认证。运行时重新校验所有媒体库目录与路径映射，和订阅转存共享目标目录锁。预演只读 CD2 目录和元数据，不调用媒体库扫描。整理与订阅洗版和暂存清理相互独立。
+
+预演和执行按来源完整路径排序后取每轮上限，ignored_small 统计全部过小的视频。实时 HTTP 响应携带文件名并标记 no-store，调度输出省略 items，持久化历史只含 time、counts、scan_failures、ignored_small、cleaned_empty_dirs。状态中的 sha1_cache_count 为指纹缓存数量，重置操作与执行共用锁。
+
+cleanup_empty_dirs 默认关闭。仅实际移动成功后沿来源文件的父目录向上尝试，每层校验路径、目录类型并强制刷新子项，确认空列表才执行普通 DeleteFile，遇到非空或异常立即停止，不清理来源根。二级规则可视化编辑沿用 category_rules 数组，按显示顺序匹配。
+
+内联宿主的认证依赖在 SafeRoute 内部执行。MovieClaw AppException 由宿主异常处理器响应，插件保留自身参数校验与未知错误的脱敏处理。
+
+## 3. 后端 API 路由一览（前缀 `/api/v1/plugins/yunpan-sub`）
 
 | 方法与路径 | 说明 |
 |---|---|
@@ -144,5 +169,5 @@ python3 -B -m unittest discover -s tests -v
 node tests/web.js
 node tests/browser.js
 python3 -B build.py
-shasum -a 256 dist/cd2-115-sub-0.8.0.mcplugin
+shasum -a 256 dist/yunpan-sub-0.25.10.mcplugin
 ```

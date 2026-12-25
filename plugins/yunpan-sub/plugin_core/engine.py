@@ -1,5 +1,7 @@
 """Subscription lifecycle, persistence, discovery and scheduling."""
 import asyncio
+from copy import copy
+from inspect import signature
 from weakref import WeakValueDictionary
 import logging
 import posixpath
@@ -15,6 +17,7 @@ from providers.re0 import Re0
 from cd2_client import CD2Client, CD2Error, normalize_cd2_path, validate_safe_delete_path
 from sources import (
     Candidate, contains_other_season, evaluate_candidate_match, extract_media_specs,
+    extract_seasons_mentioned, extract_zh_episode_numbers,
     score_media_quality, parse_115_share_code, title_matches_resource,
 )
 from .models import (
@@ -31,9 +34,11 @@ from .delivery import DeliveryMixin
 from .channels import ChannelsMixin
 from .transfer import TransferMixin
 from .mc_bridge import MCBridgeMixin
+from .enhancements import EnhancementManager
+from .auto_tidy import AutoTidyMixin
 
 
-class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, DeliveryMixin, MCBridgeMixin):
+class SubEngine(AutoTidyMixin, RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, DeliveryMixin, MCBridgeMixin):
     """Orchestrates discovery, 4-defense anti-mismatch, CD2 staging/upgrade/move, and MovieClaw scan."""
 
     def __init__(
@@ -53,6 +58,7 @@ class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, De
         self.emit_event = emit_event
         self.log = log or logger
         self.activity = Activity(self.store, self.log)
+        self.enhancements = EnhancementManager(self.store, log=self.log)
         self.circuits = {name: Circuit(name, self.activity) for name in NAMES}
         self.sites = {}
         self.health_errors = {}
@@ -63,6 +69,11 @@ class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, De
         self._destination_locks = WeakValueDictionary()
         self._batch_check_lock = asyncio.Lock()
         self._last_batch_check = 0.0
+        self._tidy_lock = asyncio.Lock()
+        self._tidy_next = 0.0
+        self._tidy_host_scheduled = False
+        self._tidy_fallback_task: Optional[asyncio.Task] = None
+        self._scan_retry_delay = 6.0
         self._poll_lock = asyncio.Lock()
         self._store_lock = asyncio.Lock()
         self._qr_sessions: Dict[str, Dict[str, Any]] = {}
@@ -78,6 +89,59 @@ class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, De
     # ------------------------------------------------------------------
     # Settings
     # ------------------------------------------------------------------
+
+    _strm_archive_hook = None
+    _strm_cookie_getter = None
+
+    def set_strm_archive_hook(self, hook):
+        self._strm_archive_hook = hook
+
+    def _notify_strm_archived(self, reason: str = 'archive') -> bool:
+        hook = self._strm_archive_hook
+        if not callable(hook):
+            return False
+        try:
+            try:
+                signature(hook).bind(reason)
+            except TypeError:
+                return bool(hook())
+            except ValueError:
+                pass  # Some extension callables have no inspectable signature.
+            return bool(hook(reason))
+        except Exception:
+            return False
+
+    def set_strm_cookie_getter(self, getter):
+        self._strm_cookie_getter = getter
+
+    def _strm_cookie(self):
+        try:
+            return (self._strm_cookie_getter() or '').strip() if self._strm_cookie_getter else ''
+        except Exception:
+            return ''
+
+    def strm_cookie_available(self):
+        return bool(self._strm_cookie())
+
+    def effective_cookie_115(self, settings):
+        return settings.cookie_115.strip() or (self._strm_cookie() if settings.reuse_strm_cookie else '')
+
+    async def _transfer_share_link(self, cd2, http, sub, share_url, password, target_info, settings, **kwargs):
+        runtime = settings.model_copy(update={'cookie_115': self.effective_cookie_115(settings)})
+        return await super()._transfer_share_link(cd2, http, sub, share_url, password, target_info, runtime, **kwargs)
+
+    async def health_matrix(self):
+        settings = await self.get_settings()
+        cookie = self.effective_cookie_115(settings)
+        # Keep the probe snapshot isolated from concurrent requests and persistence.
+        async def snapshot():
+            return settings.model_copy(update={'cookie_115': cookie})
+
+        probe = copy(self)
+        probe.get_settings = snapshot
+        rows = await DiagnosticsMixin.health_matrix(probe)
+        rows['cookie_115']['reused_strm'] = bool(cookie and not settings.cookie_115.strip())
+        return rows
 
     async def get_settings(self) -> PluginSettings:
         raw = await self.store.get(KEY_SETTINGS, default={}) or {}
@@ -295,13 +359,15 @@ class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, De
         await self.activity.record("inbox_queued")
         return entry
 
-    async def remove_pending_inbox(self, item_id: str) -> Optional[Dict[str, Any]]:
+    async def remove_pending_inbox(self, item_id: str, *, for_transfer=False) -> Optional[Dict[str, Any]]:
         async with self._store_lock:
             items = await self.list_pending_inbox()
             found = None
             kept: List[Dict[str, Any]] = []
             for it in items:
                 if it.get("id") == item_id and found is None:
+                    if for_transfer and it.get("source") == "auto_tidy":
+                        raise PublicError(409, "整理摘要仅供查看，请在云盘目录中核对")
                     found = it
                 else:
                     kept.append(it)
@@ -499,7 +565,7 @@ class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, De
                     if paid and settings.re0_unlock_mode != "auto_unlock_with_budget":
                         continue
                     stats["candidates_seen"] = stats.get("candidates_seen", 0) + 1
-                    ok_match, reason, bonus = self._match(sub, cand.title)
+                    ok_match, reason, bonus = self._match(sub, cand.title, source=cand.source)
                     if not ok_match:
                         stats[reason] = stats.get(reason, 0) + 1
                         continue
@@ -622,6 +688,15 @@ class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, De
             sub["last_error"] = message(exc)
             sub["last_stats"] = stats
             sub["last_checked_at"] = int(time.time())
+            share_u = (sub.get("share_url") or "").strip().lower()
+            if (
+                sub.get("mode") == "oneshot"
+                and share_u
+                and not share_u.startswith(("magnet:", "ed2k://"))
+                and not sub.get("pending_offline")
+                and not sub.get("landed_files")
+            ):
+                sub["status"] = "paused"
             await persist()
             await self._notify(f"{PLUGIN_ID}.error", {"title": sub["title"], "reason": sub["last_error"]})
             raise
@@ -634,7 +709,11 @@ class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, De
     def _missing_for_resolution(sub, hit, existing):
         if hit.fee == "locked" and any(error != "未配置 PanSou" for error in sub.get("provider_errors", {}).values()):
             return False
-        if not sub.get("tmdb_id") or not title_matches_resource(hit.title, [sub["title"]]):
+        title_candidates = [
+            t for t in (sub.get("title"), sub.get("original_title"), sub.get("english_title"))
+            if str(t or "").strip()
+        ]
+        if not sub.get("tmdb_id") or not title_candidates or not title_matches_resource(hit.title, title_candidates):
             return False
         season = int(sub.get("season") or 1)
         kind = sub.get("kind")
@@ -654,21 +733,79 @@ class SubEngine(RoutingMixin, TransferMixin, DiagnosticsMixin, ChannelsMixin, De
         if kind == "movie":
             return not sub.get("landed_files") and "MOVIE" not in existing
         have = set(sub.get("landed_episodes") or []) | existing
-        # Deferred links require affirmative evidence of at least one missing episode.
-        for sn, start, end in re.findall(r"(?i)S(\d{1,2})[ ._-]*E(\d{1,4})(?:\s*[-~]\s*E?(\d{1,4}))?", hit.title):
-            if int(sn) == season and any((not sub.get("target_episodes") or i in sub["target_episodes"])
-                    and f"S{season:02d}E{i:02d}" not in have
-                    for i in range(max(1, int(start)), min(upper, int(end or start)) + 1)):
-                return True
+        target_eps = sub.get("target_episodes") or []
+        if target_eps:
+            wanted_eps = {
+                int(i) for i in target_eps
+                if 1 <= int(i) <= upper and f"S{season:02d}E{int(i):02d}" not in have
+            }
+        else:
+            wanted_eps = {i for i in range(1, upper + 1) if f"S{season:02d}E{i:02d}" not in have}
+        if not wanted_eps:
+            return False
+
+        # 1. Explicit SxxExx ranges (supports '-', '~', '—', '–', '至', '+' like S02E01—E02 / S04E03+04)
+        sxx_matches = re.findall(
+            r"(?i)S(\d{1,2})[ ._-]*E(\d{1,4})(?:\s*([-~—–至+]+)\s*E?(\d{1,4}))?",
+            hit.title,
+        )
+        if sxx_matches:
+            for sn, start, sep, end in sxx_matches:
+                if int(sn) != season:
+                    continue
+                s_ep = max(1, int(start))
+                if not end:
+                    cand_eps = {s_ep} if s_ep <= upper else set()
+                elif sep == "+":
+                    e_ep = int(end)
+                    cand_eps = {ep for ep in (s_ep, e_ep) if 1 <= ep <= upper}
+                else:
+                    e_ep = min(upper, int(end))
+                    cand_eps = set(range(s_ep, e_ep + 1)) if e_ep >= s_ep else set()
+                if cand_eps & wanted_eps:
+                    return True
+            return False
+
+        explicit_seasons = extract_seasons_mentioned(hit.title)
+        # 2. Explicit Chinese/numeric episode ranges (allowed for S01 or when current season is explicitly tagged)
+        if season in explicit_seasons or (season == 1 and not explicit_seasons):
+            zh_eps = extract_zh_episode_numbers(hit.title, upper=upper)
+            if zh_eps:
+                return bool(zh_eps & wanted_eps)
+
+        # 3. Season-locked whole-season / multi-season pack (e.g. "S01.2160p.NF.WEB-DL", "S01-S02 全", "第二季 完结")
+        if season in explicit_seasons:
+            return True
+
+        # 4. Zero-cost free/unlocked TV share on S01 with bare title: resolve free link & inspect real files via 115 snap
+        if hit.fee in ("free", "unlocked") and season == 1 and not explicit_seasons:
+            return True
+
         return False
 
     @staticmethod
-    def _match(sub, title, snapshot=False):
-        return evaluate_candidate_match(title, sub_title=sub.get("title") or "", sub_year=sub.get("year"),
-            kind=sub.get("kind") or "tv", is_anime=bool(sub.get("is_anime")), season=int(sub.get("season") or 1),
-            allow_multi_season=bool(sub.get("allow_multi_season")), include_keywords=sub.get("include_keywords"),
+    def _match(sub, title, snapshot=False, source=""):
+        alt_titles = [
+            t for t in (sub.get("original_title"), sub.get("english_title"))
+            if str(t or "").strip()
+        ]
+        src_l = str(source or "").strip().lower()
+        require_title = src_l in ("tg", "pansou")
+        return evaluate_candidate_match(
+            title,
+            sub_title=sub.get("title") or "",
+            sub_year=sub.get("year"),
+            sub_tmdb_id=sub.get("tmdb_id"),
+            sub_alt_titles=alt_titles,
+            require_title_match=require_title,
+            kind=sub.get("kind") or "tv",
+            is_anime=bool(sub.get("is_anime")),
+            season=int(sub.get("season") or 1),
+            allow_multi_season=bool(sub.get("allow_multi_season")),
+            include_keywords=sub.get("include_keywords"),
             exclude_keywords=sub.get("exclude_keywords"),
-            has_homonym_conflict=not snapshot and bool(sub.get("has_homonym_conflict")))
+            has_homonym_conflict=not snapshot and bool(sub.get("has_homonym_conflict")),
+        )
 
     async def _discover_candidates(self, http, sub, settings, *, readonly: bool = False):
         keywords = sub.get("keywords") or [sub["title"]]

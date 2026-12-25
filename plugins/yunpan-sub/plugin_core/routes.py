@@ -19,14 +19,19 @@ from sources import (
     extract_candidates_from_text, qr_115_finish, qr_115_start, qr_115_status, test_tg_proxy_latency,
 )
 from .models import (
-    PLUGIN_ID, VERSION, PublicError, BatchBody, EpisodeAction, KEY_TG_CHANNEL_META, KEY_LAST_POLL, OAuthStart,
+    PLUGIN_ID, VERSION, PublicError, AutoTidyConfig, ManualTidyArchiveBody, BatchBody, EpisodeAction, KEY_TG_CHANNEL_META, KEY_LAST_POLL, OAuthStart,
     ResourceSlug, PendingClear, UnlockBody, SettingsUpdateBody, SearchTitleBody, PreviewRouteBody,
     CreateSubBody, UpdateSubBody, QrStartBody, DeliverBody, InboxConfirmBody, _clean_str_list,
-    MCBridgeSyncBody, MCBridgeActionBody, MCBridgeBatchBody,
+    MCBridgeSyncBody, MCBridgeActionBody, MCBridgeBatchBody, EnhancementToggleBody,
 )
 from .engine import SubEngine
 from .episodes import episode_matrix, targeted
 from .diagnostics import subscription_view, message, diagnose
+
+try:
+    from movieclaw_api.exceptions import AppException as _HostAppException
+except Exception:  # Standalone tests and hosts without this optional module.
+    _HostAppException = ()
 
 
 class SafeRoute(APIRoute):
@@ -43,9 +48,13 @@ class SafeRoute(APIRoute):
                 status, detail = exc.status_code, exc.detail
             except HTTPException as exc:
                 status, detail = exc.status_code, message(exc.detail)
+            except _HostAppException:
+                # Inline dependencies run inside this handler. Preserve native auth responses.
+                raise
             except Exception as exc:
                 status, detail = 502, message(exc)
-            return JSONResponse({"detail": detail, "diagnostic": diagnose(detail)}, status_code=status)
+            return JSONResponse({"detail": detail, "diagnostic": diagnose(detail)}, status_code=status,
+                                headers={"Cache-Control": "no-store"})
         return dispatch
 
 
@@ -55,6 +64,37 @@ def _public_inbox_item(item: dict) -> dict:
 
 def build_router(engine: SubEngine) -> APIRouter:
     router = APIRouter(route_class=SafeRoute)
+
+    @router.get("/auto-tidy/config", operation_id=f"plugins.{PLUGIN_ID}.tidy.config")
+    async def tidy_config():
+        return await engine.get_auto_tidy_config()
+
+    @router.put("/auto-tidy/config", operation_id=f"plugins.{PLUGIN_ID}.tidy.save")
+    async def tidy_save(body: AutoTidyConfig):
+        return await engine.save_auto_tidy_config(body)
+
+    @router.get("/auto-tidy/status", operation_id=f"plugins.{PLUGIN_ID}.tidy.status")
+    async def tidy_status():
+        return await engine.auto_tidy_status()
+
+    @router.post("/auto-tidy/reset-sha1", operation_id=f"plugins.{PLUGIN_ID}.tidy.reset_sha1")
+    async def tidy_reset_sha1():
+        return await engine.reset_auto_tidy_sha1()
+
+    @router.post("/auto-tidy/dry-run", operation_id=f"plugins.{PLUGIN_ID}.tidy.preview")
+    async def tidy_preview(response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return await engine.run_auto_tidy()
+
+    @router.post("/auto-tidy/run", operation_id=f"plugins.{PLUGIN_ID}.tidy.run")
+    async def tidy_run(response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return await engine.run_auto_tidy(False)
+
+    @router.post("/auto-tidy/manual-archive", operation_id=f"plugins.{PLUGIN_ID}.tidy.manual_archive")
+    async def tidy_manual_archive(body: ManualTidyArchiveBody, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return await engine.manual_archive_tidy_item(body)
 
     @router.get("/health-matrix", operation_id=f"plugins.{PLUGIN_ID}.health")
     async def health_matrix():
@@ -125,6 +165,8 @@ def build_router(engine: SubEngine) -> APIRouter:
             "libraries_available": bool(libs),
             "libraries_error": libraries_error or ("" if libs else "暂无可用媒体库，请检查 MovieClaw 媒体库并刷新"),
             "version": VERSION,
+            "reuse_strm_cookie": settings.reuse_strm_cookie,
+            "strm_cookie_available": engine.strm_cookie_available(),
             "recent_activity": await engine.activity.read(limit=20),
             "activity_stats": await engine.activity.stats(),
             "enabled_providers": settings.enabled_providers,
@@ -151,6 +193,18 @@ def build_router(engine: SubEngine) -> APIRouter:
                     "kind": lb.get("kind"),
                     "is_default": bool(lb.get("is_default")),
                     "has_rules": bool(lb.get("match_rules")),
+                    "primary_root": (
+                        str(lb.get("primary_root")).rstrip("/")
+                        if isinstance(lb.get("primary_root"), str)
+                        and str(lb.get("primary_root")).startswith("/")
+                        and ".." not in str(lb.get("primary_root")).split("/")
+                        else ""
+                    ),
+                    "root_paths": list(dict.fromkeys(
+                        str(p).rstrip("/")
+                        for p in ([lb.get("primary_root")] + list(lb.get("root_paths") or []))
+                        if isinstance(p, str) and p.startswith("/") and ".." not in p.split("/") and p.rstrip("/")
+                    )),
                 }
                 for lb in libs
             ],
@@ -187,6 +241,7 @@ def build_router(engine: SubEngine) -> APIRouter:
                                   bool(data["re0_app_secret"] and data["re0_access_token"]))
         data["re0_proxy_secret"] = "***" if s.re0_proxy_secret else ""
         data["cd2_token"] = "***" if s.cd2_token else ""
+        data["strm_cookie_available"] = engine.strm_cookie_available()
         data["cookie_115"] = "***" if s.cookie_115 else ""
         data["pansou_password"] = "***" if s.pansou_password else ""
         return data
@@ -194,7 +249,8 @@ def build_router(engine: SubEngine) -> APIRouter:
     @router.put("/settings", operation_id=f"plugins.{PLUGIN_ID}.settings.put", summary="保存插件配置")
     async def put_settings(body: SettingsUpdateBody, request: Request):
         s = await engine.save_settings(body, request=request)
-        return {"ok": True, "configured": bool(s.cd2_endpoint and s.cd2_token)}
+        return {"ok": True, "configured": bool(s.cd2_endpoint and s.cd2_token),
+                "reuse_strm_cookie": s.reuse_strm_cookie, "strm_cookie_available": engine.strm_cookie_available()}
 
     # Mounted only on MovieClaw's authenticated plugin router. No public unlock route.
     @asynccontextmanager
@@ -288,10 +344,11 @@ def build_router(engine: SubEngine) -> APIRouter:
     @router.post("/providers/re0/unlock", operation_id=f"plugins.{PLUGIN_ID}.unlock")
     async def manual_unlock(body: UnlockBody):
         async with provider() as p:
-            if p.cfg.re0_unlock_mode != "manual_confirm":
-                raise PublicError(403, "请先开启手动确认模式")
+            mode = p.cfg.re0_unlock_mode
+            if mode not in ("manual_confirm", "auto_unlock_with_budget"):
+                raise PublicError(403, "当前为仅免费模式，请先在数据源切到「逐条手动确认」或「缺集时按预算自动解锁」")
             hit = ResourceHit("115", "", slug=body.slug, points=body.points)
-            await p.unlock(hit, "manual_confirm")
+            await p.unlock(hit, mode)
             return dict(url=hit.url, password=hit.password, fee=hit.fee)
 
     @router.post("/settings/test-cd2", operation_id=f"plugins.{PLUGIN_ID}.settings.test_cd2", summary="测试 CD2 连接")
@@ -632,6 +689,30 @@ def build_router(engine: SubEngine) -> APIRouter:
     @router.post("/mc-bridge/recover-paused", operation_id=f"plugins.{PLUGIN_ID}.mc_bridge.recover_paused", summary="一键安全恢复所有曾被插件暂缓的 MC 订阅")
     async def mc_bridge_recover_paused():
         return await engine.recover_all_paused_mc_subs()
+
+    @router.get("/enhancements/status", operation_id=f"plugins.{PLUGIN_ID}.enhancements.status", summary="查看内嵌影音增强（秒传优先与爆米花适配）总状态")
+    async def get_enhancements_status():
+        return await engine.enhancements.status_all()
+
+    @router.get("/enhancements/drive-rapid-first/status", operation_id=f"plugins.{PLUGIN_ID}.enhancements.rapid.status", summary="查看内嵌网盘秒传优先状态与统计")
+    async def get_rapid_enhancement_status():
+        return await engine.enhancements.status_rapid()
+
+    @router.post("/enhancements/drive-rapid-first/toggle", operation_id=f"plugins.{PLUGIN_ID}.enhancements.rapid.toggle", summary="一键开启或关闭内嵌网盘秒传优先")
+    async def toggle_rapid_enhancement(body: EnhancementToggleBody):
+        return await engine.enhancements.toggle_rapid(body.enabled)
+
+    @router.post("/enhancements/drive-rapid-first/reset-swept", operation_id=f"plugins.{PLUGIN_ID}.enhancements.rapid.reset_swept", summary="清空本轮已扫秒传库缓存")
+    async def reset_rapid_enhancement_swept():
+        return await engine.enhancements.reset_rapid_swept()
+
+    @router.get("/enhancements/jellyfin-video-as-movie/status", operation_id=f"plugins.{PLUGIN_ID}.enhancements.jellyfin.status", summary="查看内嵌其他库适配爆米花映射状态")
+    async def get_jellyfin_enhancement_status():
+        return await engine.enhancements.status_jellyfin()
+
+    @router.post("/enhancements/jellyfin-video-as-movie/toggle", operation_id=f"plugins.{PLUGIN_ID}.enhancements.jellyfin.toggle", summary="一键开启或关闭内嵌其他库适配爆米花")
+    async def toggle_jellyfin_enhancement(body: EnhancementToggleBody):
+        return await engine.enhancements.toggle_jellyfin(body.enabled)
 
     @router.get("/tg/items", operation_id=f"plugins.{PLUGIN_ID}.tg.items", summary="查看本地缓存并可选实时搜索 TG 频道历史")
     async def get_tg_items(q: str = "", channel: str = "", limit: int = 100, live: bool = False):

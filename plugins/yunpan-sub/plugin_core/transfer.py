@@ -8,6 +8,7 @@ import time
 import uuid
 import httpx
 from typing import Any, Dict, List, Optional
+from p115_strm.sync_engine import start_targeted_scan
 from .models import PublicError
 from providers import ResourceHit, safe_error
 from providers.re0 import budget
@@ -194,8 +195,19 @@ class TransferMixin:
         elif "MOVIE" in cloud_baseline and "MOVIE" not in ep_scores:
             ep_scores["MOVIE"] = cloud_baseline["MOVIE"]
 
-        # For movies: pick highest quality score (then largest size) single best video file
+        # For movies: reject obvious multi-episode TV packs, then pick highest quality single best video
         if kind == "movie":
+            ep_tags = {
+                parse_season_episode(vf.full_path, default_season=1)
+                for vf in videos
+            }
+            ep_tags.discard(None)
+            if len(ep_tags) >= 2:
+                _bump("series_excluded_for_movie")
+                self.log.info("电影模式检测到多集剧集包（%d 集），已拦截防串片", len(ep_tags))
+                if preview is None and settings.staging_cleanup_mode == "permanent_after_verify":
+                    await self._cleanup_verified(cd2, sub, staging_dir, cd2_entry_path, [], settings, diag)
+                return []
             scored_movies = []
             for vf in videos:
                 ok_q, q_score, _ = score_media_quality(
@@ -385,8 +397,9 @@ class TransferMixin:
                 except Exception as exc:
                     self.log.warning("洗版清理旧文件失败（新文件已入库）%s", safe_error(exc))
 
-        if checks and not partial and settings.staging_cleanup_mode != "keep_isolated":
-            await self._cleanup_verified(cd2, sub, staging_dir, cd2_entry_path, checks, settings, diag)
+        if not partial and settings.staging_cleanup_mode != "keep_isolated":
+            if checks or (all_files and settings.staging_cleanup_mode == "permanent_after_verify"):
+                await self._cleanup_verified(cd2, sub, staging_dir, cd2_entry_path, checks, settings, diag)
 
         # Update landed state only after move succeeded
         sub["landed_episodes"] = sorted(landed_eps.union(newly_eps))
@@ -407,28 +420,23 @@ class TransferMixin:
 
         if not moves_by_dest:
             return []
+        self._notify_strm_archived('transfer')
         sub["last_landed_at"] = int(time.time())
         if isinstance(diag, dict):
             diag["landed_bytes"] = int(diag.get("landed_bytes") or 0) + sum(
                 int(item[2] or 0) for item in checks if len(item) >= 3
             )
 
-        # Trigger targeted MovieClaw scan (NEVER fall back to full library scan)
-        try:
-            scan_body = (
-                {"cloud_paths": [target_info["mc_entry_path"]]}
-                if target_info.get("is_cloud_folder", True)
-                else {"paths": [target_info["mc_entry_path"]]}
-            )
-            await self.ops.call(
-                "library.scan.start",
-                {
-                    "library_id": target_info["library_id"],
-                    "body": scan_body,
-                },
-            )
-        except Exception as exc:
-            self.log.warning("定向扫描触发失败（不影响已归档文件）: %s", safe_error(exc))
+        # Trigger targeted MovieClaw scan (NEVER fall back to full library scan).
+        # Retry once after a short delay when concurrent same-library scan returns 409.
+        scan_body = (
+            {"cloud_paths": [target_info["mc_entry_path"]]}
+            if target_info.get("is_cloud_folder", True)
+            else {"paths": [target_info["mc_entry_path"]]}
+        )
+        args = {"library_id": target_info["library_id"], "body": scan_body}
+        if not await start_targeted_scan(self.ops, args, self._scan_retry_delay):
+            self.log.warning("定向扫描触发失败（不影响已归档文件）")
 
         return newly_landed_labels
 
@@ -475,7 +483,7 @@ class TransferMixin:
             # Defense 3: inspect real file/folder names inside 115 share BEFORE transferring!
             if verify_snap_content and snap.available and (snap.share_title or snap.file_names):
                 snap_text = " ".join([snap.share_title, *snap.file_names[:20]]).strip()
-                ok_snap, reason_snap, _ = self._match(sub, snap_text, snapshot=True)
+                ok_snap, reason_snap, _ = self._match(sub, snap_text, snapshot=True, source=source)
                 if not ok_snap:
                     if stats is not None:
                         stats["snap_rejected"] = stats.get("snap_rejected", 0) + 1
@@ -637,7 +645,7 @@ class TransferMixin:
         ranked = []
         for hit in hits:
             if search:
-                ok, reason, bonus = self._match(sub, hit.title)
+                ok, reason, bonus = self._match(sub, hit.title, source=hit.source)
                 good, score, specs = score_media_quality(hit.title, strict=not hit.url,
                     prefer_resolution=cfg.prefer_resolution, prefer_source=cfg.prefer_source,
                     prefer_chinese_sub=cfg.prefer_chinese_sub)
@@ -678,7 +686,7 @@ class TransferMixin:
                 warnings.append("分享快照不可用，未猜测包内文件")
                 continue
             if search and (snap.share_title or snap.file_names):
-                ok, reason, _ = self._match(sub, " ".join([snap.share_title, *snap.file_names[:20]]), snapshot=True)
+                ok, reason, _ = self._match(sub, " ".join([snap.share_title, *snap.file_names[:20]]), snapshot=True, source=hit.source)
                 if not ok:
                     stats[reason] = stats.get(reason, 0) + 1
                     continue

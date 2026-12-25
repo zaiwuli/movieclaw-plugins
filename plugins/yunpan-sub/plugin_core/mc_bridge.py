@@ -27,6 +27,7 @@ from providers.re0 import Re0
 from .diagnostics import message as diag_message
 from .models import (
     KEY_MC_BRIDGE,
+    KEY_MC_BRIDGE_SHARES,
     KEY_MC_DEAD_SHARES,
     RE0_MAX_RESOLVES_PER_CHECK,
     PluginSettings,
@@ -43,20 +44,38 @@ MC_BRIDGE_OPS = (
 )
 
 MC_CLASS_LABELS = {
-    "cloud_checking": "网盘检索中",
+    "cloud_checking": "正在查网盘",
     "cloud_landed": "已走网盘秒存",
-    "cloud_reclaimed": "PT未下到·已切回网盘",
-    "pt_fallback": "已放行PT兜底",
-    "pt_downloading": "PT下载中·自动让路",
-    "completed": "已全部入库",
-    "exempt": "未接管/已豁免",
-    "paused_user": "MC原已暂停",
-    "pending": "待首次网盘检测",
+    "cloud_reclaimed": "PT超时·已切回网盘",
+    "pt_fallback": "网盘暂无源·交PT下载",
+    "pt_downloading": "PT下载中·网盘让路",
+    "completed": "已入库完成",
+    "unreleased": "尚未上映·等档期",
+    "exempt": "不走分流",
+    "paused_user": "MovieClaw 已暂停",
+    "pending": "待首次查网盘",
+}
+
+_UNRELEASED_STATUSES = frozenset({
+    "planned",
+    "in production",
+    "post production",
+    "upcoming",
+    "rumored",
+})
+
+_PROVIDER_ZH = {
+    "tg": "TG 频道",
+    "re0": "影巢 RE0",
+    "pansou": "PanSou",
+    "nullbr": "Nullbr",
 }
 
 _ACTIVE_DL_STUCK = frozenset({"stalled", "stalleddl", "error", "missing", "missingfiles", "failed", "pauseddl"})
 _MAX_BRIDGE_RECORDS = 220
 _MAX_BRIDGE_BYTES = 48000
+_MAX_SAVED_SHARES_PER_SUB = 5
+_MAX_SAVED_SHARES_BYTES = 48000
 _DEAD_SHARE_TTL_SECONDS = 24 * 3600
 _MAX_DEAD_SHARES = 120
 _MAX_DEAD_SHARES_BYTES = 16000
@@ -66,9 +85,77 @@ _UPGRADE_CHECK_INTERVAL_SECONDS = 6 * 3600
 _MAX_UPGRADES_PER_POLL = 3
 
 PIPELINE_LABELS = {
-    "115_saved": "115已秒存 · 待MC扫库",
-    "mc_imported": "MC已入库 · 爆米花可播",
+    "115_saved": "网盘已秒存 · 等 MovieClaw 扫库",
+    "mc_imported": "已入库 · 爆米花可播",
 }
+
+
+def _format_cloud_miss_detail(cloud_res: Optional[Dict[str, Any]], cfg: PluginSettings) -> str:
+    """Build a plain-language, title-free explanation of why 115 cloud search did not land."""
+    res = cloud_res or {}
+    stats = res.get("stats") or {}
+    p_counts = res.get("provider_counts") or {}
+    p_errors = res.get("provider_errors") or {}
+    candidates = int(res.get("candidates") or 0)
+    matched = int(res.get("matched") or 0)
+
+    checked_keys = list(p_counts.keys()) or list(getattr(cfg, "enabled_providers", None) or [])
+    checked_names = [_PROVIDER_ZH.get(k, str(k)) for k in checked_keys if k]
+    src_txt = "/".join(checked_names) if checked_names else "当前数据源"
+
+    reasons: List[str] = []
+    if int(stats.get("quality_cam") or 0) > 0:
+        reasons.append(f"{int(stats['quality_cam'])} 条枪版已拦截")
+    if int(stats.get("quality_res") or 0) > 0:
+        min_res = str(getattr(cfg, "mc_bridge_min_resolution", "") or "门槛")
+        reasons.append(f"{int(stats['quality_res'])} 条画质低于 {min_res}")
+    if int(stats.get("quality_sub") or 0) > 0:
+        reasons.append(f"{int(stats['quality_sub'])} 条无中字/国语")
+    paid_n = (
+        int(stats.get("paid_skipped") or 0)
+        + int(stats.get("paid_deferred_for_reclaim") or 0)
+        + int(stats.get("paid_over_reclaim_cap") or 0)
+    )
+    if paid_n > 0:
+        reasons.append(f"{paid_n} 条需积分解锁（当前仅用免费源）")
+    dead_n = int(stats.get("dead_share_skipped") or 0) + int(stats.get("dead_share_marked") or 0)
+    if dead_n > 0:
+        reasons.append(f"{dead_n} 条分享链接已失效")
+    non115_n = int(stats.get("non_115_skipped") or 0)
+    if non115_n > 0:
+        reasons.append(f"{non115_n} 条非 115 链接")
+    mismatch_n = sum(
+        int(v or 0)
+        for k, v in stats.items()
+        if k not in (
+            "quality_cam", "quality_res", "quality_sub",
+            "paid_skipped", "paid_deferred_for_reclaim", "paid_over_reclaim_cap",
+            "dead_share_skipped", "dead_share_marked", "non_115_skipped",
+            "re0_err", "transfer_transient_err", "need_cookie_115", "quality_score_reject",
+            "prior_link_checked", "prior_link_landed", "prior_link_unchanged", "prior_link_available",
+        )
+    )
+    if mismatch_n > 0:
+        reasons.append(f"{mismatch_n} 条片名/年份/剧集不符")
+    if int(stats.get("need_cookie_115") or 0) > 0:
+        reasons.insert(0, "已找到免费 115 资源，但 /115open 需先在「系统与安全设置」扫码登录 115 才能转存")
+    if int(stats.get("re0_err") or 0) > 0:
+        reasons.append("影巢取链临时失败")
+    if int(stats.get("transfer_transient_err") or 0) > 0:
+        reasons.append("网盘转存临时异常")
+
+    err_parts = [f"{_PROVIDER_ZH.get(k, k)}异常({v})" for k, v in p_errors.items() if v]
+    err_suffix = f"；{'、'.join(err_parts[:2])}" if err_parts else ""
+
+    if candidates == 0:
+        if err_parts:
+            return f"已查 {src_txt} 未搜到 115 资源{err_suffix}"
+        return f"已查 {src_txt} 暂未搜到 115 资源（可能未上映或暂无分享）"
+    if reasons:
+        return f"已查 {src_txt} 搜到 {candidates} 条，过滤原因：{'、'.join(reasons[:4])}{err_suffix}"
+    if matched > 0:
+        return f"已查 {src_txt} 命中 {matched} 条，但转存未新增文件（可能目录已有或资源不完整）{err_suffix}"
+    return f"已查 {src_txt} 搜到 {candidates} 条，均未达到免费转存条件{err_suffix}"
 
 _CAM_RE = re.compile(
     r"(?<![a-z0-9])(?:hdcam|camrip|hdts|hdtc|telesync|telecine|dvdscr|cam|scr)(?![a-z0-9])"
@@ -123,7 +210,65 @@ def _detect_resolution_rank(title: str) -> int:
     return 0
 
 
-def _passes_bridge_quality_gate(title: str, cfg: PluginSettings) -> Tuple[bool, str]:
+def _provider_priority_rank(cand: Any, cfg: PluginSettings) -> int:
+    """Return candidate's best (lowest) priority index according to cfg.provider_order."""
+    order = list(dict.fromkeys([*(getattr(cfg, "provider_order", None) or []), "pansou", "tg", "re0", "nullbr"]))
+    rank_map = {str(name).strip().lower(): idx for idx, name in enumerate(order)}
+    raw_sources = getattr(cand, "sources", None) or [getattr(cand, "source", "")]
+    best = len(order)
+    for src in raw_sources:
+        base = str(src or "").strip().lower().split(":", 1)[0]
+        if base in rank_map and rank_map[base] < best:
+            best = rank_map[base]
+    return best
+
+
+_CHINESE_LANGS = frozenset({"zh", "cn", "zh-cn", "zh-tw", "zh-hk", "cmn", "yue", "wuu", "zho", "chi"})
+_CHINESE_COUNTRIES = frozenset({"CN", "HK", "TW"})
+_NON_ZH_SCRIPT_RE = re.compile(r"[\u3040-\u30ff\uac00-\ud7af]")
+
+
+def _is_chinese_media(
+    detail: Optional[Dict[str, Any]],
+    title_details: Optional[Dict[str, Any]] = None,
+    library_name: str = "",
+) -> bool:
+    """Detect whether a subscription is Chinese-language media (exempt from CJK subtitle tag gate)."""
+    media = (detail or {}).get("media") or {}
+    td = title_details or {}
+    for src in (media, td):
+        if not isinstance(src, dict):
+            continue
+        lang = str(src.get("original_language") or "").strip().lower()
+        if lang:
+            return lang in _CHINESE_LANGS or lang.startswith("zh-") or lang.startswith("zh_")
+
+    for src in (media, td):
+        if not isinstance(src, dict):
+            continue
+        raw_c = src.get("origin_countries") or src.get("origin_country") or []
+        if isinstance(raw_c, str):
+            try:
+                raw_c = json.loads(raw_c)
+            except Exception:
+                raw_c = [raw_c]
+        if isinstance(raw_c, (list, tuple, set)):
+            codes = {str(x or "").strip().upper() for x in raw_c if str(x or "").strip()}
+            if codes:
+                return bool(codes <= _CHINESE_COUNTRIES)
+
+    lib_l = str(library_name or "")
+    if any(k in lib_l for k in ("华语", "国产", "国漫")):
+        return True
+    return False
+
+
+def _passes_bridge_quality_gate(
+    title: str,
+    cfg: PluginSettings,
+    *,
+    is_chinese_media: bool = False,
+) -> Tuple[bool, str]:
     """Enforce optional cloud-first quality gates so low-grade cloud shares never hijack PT."""
     text = str(title or "")
     if cfg.mc_bridge_reject_cam and _CAM_RE.search(text):
@@ -132,7 +277,9 @@ def _passes_bridge_quality_gate(title: str, cfg: PluginSettings) -> Tuple[bool, 
     if min_rank > 0 and _detect_resolution_rank(text) < min_rank:
         return False, "quality_res"
     if cfg.mc_bridge_require_chinese_sub:
-        if _NO_SUB_RE.search(text) or not _CHS_SUB_RE.search(text):
+        if _NO_SUB_RE.search(text):
+            return False, "quality_sub"
+        if not is_chinese_media and not _CHS_SUB_RE.search(text):
             return False, "quality_sub"
     return True, ""
 
@@ -148,6 +295,64 @@ def _unwrap_ops(res: Any) -> Any:
 def _today_iso_cn() -> str:
     tz = datetime.timezone(datetime.timedelta(hours=8))
     return datetime.datetime.now(tz).date().isoformat()
+
+
+def _detect_bridge_config_warnings(cfg: PluginSettings, effective_cookie: Optional[str] = None) -> List[Dict[str, str]]:
+    """Detect actionable config blockers (e.g. /115open mount without 115 Cookie)."""
+    warnings: List[Dict[str, str]] = []
+    paths_blob = f"{getattr(cfg, 'staging_root', '') or ''} {getattr(cfg, 'cd2_root_map', '') or ''}".lower()
+    if effective_cookie is None:
+        effective_cookie = getattr(cfg, "cookie_115", "")
+    if "/115open" in paths_blob and not str(effective_cookie or "").strip():
+        warnings.append({
+            "code": "need_cookie_115",
+            "message": "检测到 CloudDrive2 使用 /115open 挂载且尚未扫码登录 115：网盘搜到免费资源后也无法直接转存，请先到「系统与安全设置」完成 115 App 扫码登录。",
+            "action": "goto_115_qr",
+        })
+    return warnings
+
+
+def _is_unreleased_movie(
+    detail: Dict[str, Any],
+    title_details: Optional[Dict[str, Any]] = None,
+    today: Optional[str] = None,
+) -> Tuple[bool, str]:
+    """Return (True, plain_reason) when a movie subscription clearly has not been released yet."""
+    media = detail.get("media") or {}
+    if str(media.get("kind") or detail.get("kind") or "").lower() != "movie":
+        return False, ""
+    now_day = today or _today_iso_cn()
+    cur_year = int(now_day[:4])
+
+    for w in (detail.get("wanted") or []):
+        if not isinstance(w, dict):
+            continue
+        air = str(w.get("air_date") or "").strip()[:10]
+        if len(air) == 10 and air > now_day:
+            return True, f"上映日期为 {air}"
+
+    for src in (media, title_details or {}):
+        if not isinstance(src, dict):
+            continue
+        rel = str(src.get("release_date") or "").strip()[:10]
+        if len(rel) == 10 and rel > now_day:
+            return True, f"上映日期为 {rel}"
+
+    for src in (media, title_details or {}):
+        if not isinstance(src, dict):
+            continue
+        st = str(src.get("status") or "").strip()
+        if st.lower() in _UNRELEASED_STATUSES:
+            return True, f"当前处于未上映状态（{st}）"
+
+    yr_raw = media.get("year") or (title_details or {}).get("year")
+    try:
+        yr = int(yr_raw) if yr_raw else 0
+    except (TypeError, ValueError):
+        yr = 0
+    if yr > cur_year:
+        return True, f"预计 {yr} 年上映"
+    return False, ""
 
 
 def _parse_mc_wanted(detail: Dict[str, Any], kind: str) -> Dict[str, Any]:
@@ -373,15 +578,143 @@ class MCBridgeMixin:
             await self._save_mc_bridge_records_unlocked(records)
             return rec
 
+    async def _load_mc_saved_shares_unlocked(self) -> Dict[str, List[Dict[str, Any]]]:
+        raw = await self.store.get(KEY_MC_BRIDGE_SHARES, default={}) or {}
+        if not isinstance(raw, dict):
+            return {}
+        out: Dict[str, List[Dict[str, Any]]] = {}
+        for k, v in raw.items():
+            if not isinstance(v, list):
+                continue
+            items = [dict(x) for x in v if isinstance(x, dict) and str(x.get("code") or "").strip() and str(x.get("url") or "").strip()]
+            if items:
+                out[str(k)] = items[:_MAX_SAVED_SHARES_PER_SUB]
+        return out
+
+    async def _save_mc_saved_shares_unlocked(self, data: Dict[str, List[Dict[str, Any]]]) -> None:
+        cleaned: Dict[str, List[Dict[str, Any]]] = {}
+        for k, items in data.items():
+            if not isinstance(items, list):
+                continue
+            valid = [dict(x) for x in items if isinstance(x, dict) and str(x.get("code") or "").strip() and str(x.get("url") or "").strip()]
+            if valid:
+                cleaned[str(k)] = valid[:_MAX_SAVED_SHARES_PER_SUB]
+
+        def _oldest_sub_key(kv):
+            ts = max((int(it.get("updated_at") or 0) for it in kv[1]), default=0)
+            return (ts, kv[0])
+
+        if len(cleaned) > _MAX_BRIDGE_RECORDS:
+            ranked = sorted(cleaned.items(), key=_oldest_sub_key)
+            for k, _ in ranked[: len(cleaned) - _MAX_BRIDGE_RECORDS]:
+                cleaned.pop(k, None)
+        while cleaned and len(json.dumps(cleaned, ensure_ascii=False).encode("utf-8")) > _MAX_SAVED_SHARES_BYTES:
+            oldest_k = min(cleaned.items(), key=_oldest_sub_key)[0]
+            cleaned.pop(oldest_k, None)
+        await self.store.set(KEY_MC_BRIDGE_SHARES, cleaned, secret=True)
+
+    async def _get_mc_saved_shares(self, mc_sub_id: int, *, season: Optional[int] = None) -> List[Dict[str, Any]]:
+        if not mc_sub_id:
+            return []
+        async with self._store_lock:
+            all_shares = await self._load_mc_saved_shares_unlocked()
+            items = list(all_shares.get(str(int(mc_sub_id))) or [])
+        if season is None:
+            return items
+        matched: List[Dict[str, Any]] = []
+        fallback: List[Dict[str, Any]] = []
+        for it in items:
+            s_val = it.get("season")
+            if s_val is None or int(s_val or 0) in (0, int(season)):
+                matched.append(it)
+            else:
+                fallback.append(it)
+        return matched
+
+    async def _remember_mc_saved_share(
+        self,
+        mc_sub_id: int,
+        *,
+        code: str,
+        url: str,
+        password: str = "",
+        source: str = "",
+        season: int = 1,
+        share_progress: Optional[Dict[str, Any]] = None,
+        bump_front: bool = True,
+    ) -> None:
+        code_s = str(code or "").strip()
+        url_s = str(url or "").strip().split("?")[0].split("#")[0]
+        if not mc_sub_id or not code_s or not url_s:
+            return
+        sid = str(int(mc_sub_id))
+        now_ts = int(time.time())
+        async with self._store_lock:
+            all_shares = await self._load_mc_saved_shares_unlocked()
+            items = list(all_shares.get(sid) or [])
+            existing = next((it for it in items if str(it.get("code") or "") == code_s), None)
+            entry: Dict[str, Any] = {
+                "code": code_s,
+                "url": url_s,
+                "password": str(password or (existing or {}).get("password") or "").strip(),
+                "source": str(source or (existing or {}).get("source") or "prior_link").strip().split(":", 1)[0],
+                "season": int(season or (existing or {}).get("season") or 1),
+                "updated_at": now_ts if bump_front else int((existing or {}).get("updated_at") or now_ts),
+            }
+            if isinstance(share_progress, dict) and share_progress:
+                entry["share_progress"] = dict(share_progress)
+            elif isinstance((existing or {}).get("share_progress"), dict):
+                entry["share_progress"] = dict(existing["share_progress"])
+            if bump_front:
+                items = [entry] + [it for it in items if str(it.get("code") or "") != code_s]
+            else:
+                replaced = False
+                new_items = []
+                for it in items:
+                    if str(it.get("code") or "") == code_s:
+                        new_items.append(entry)
+                        replaced = True
+                    else:
+                        new_items.append(it)
+                if not replaced:
+                    new_items.append(entry)
+                items = new_items
+            all_shares[sid] = items[:_MAX_SAVED_SHARES_PER_SUB]
+            await self._save_mc_saved_shares_unlocked(all_shares)
+
+    async def _forget_mc_saved_share(self, mc_sub_id: int, code: str) -> None:
+        code_s = str(code or "").strip()
+        if not mc_sub_id or not code_s:
+            return
+        sid = str(int(mc_sub_id))
+        async with self._store_lock:
+            all_shares = await self._load_mc_saved_shares_unlocked()
+            items = all_shares.get(sid)
+            if not items:
+                return
+            kept = [it for it in items if str(it.get("code") or "") != code_s]
+            if len(kept) == len(items):
+                return
+            if kept:
+                all_shares[sid] = kept
+            else:
+                all_shares.pop(sid, None)
+            await self._save_mc_saved_shares_unlocked(all_shares)
+
     async def _delete_mc_record(self, mc_sub_id: int) -> bool:
         async with self._store_lock:
             records = await self._load_mc_bridge_records_unlocked()
             sid = str(int(mc_sub_id))
-            if sid not in records:
-                return False
-            records.pop(sid, None)
-            await self._save_mc_bridge_records_unlocked(records)
-            return True
+            removed = sid in records
+            if removed:
+                records.pop(sid, None)
+                await self._save_mc_bridge_records_unlocked(records)
+            all_shares = await self._load_mc_saved_shares_unlocked()
+            if sid in all_shares:
+                all_shares.pop(sid, None)
+                await self._save_mc_saved_shares_unlocked(all_shares)
+                removed = True
+            return removed
 
     @staticmethod
     def is_mc_sub_in_scope(mc_sub: Dict[str, Any], cfg: PluginSettings) -> Tuple[bool, str]:
@@ -469,6 +802,7 @@ class MCBridgeMixin:
             "pt_fallback": 0,
             "pt_downloading": 0,
             "pending": 0,
+            "unreleased": 0,
             "completed": 0,
             "exempt": 0,
             "paused_user": 0,
@@ -550,9 +884,10 @@ class MCBridgeMixin:
             "pt_fallback": 2,
             "pending": 3,
             "pt_downloading": 4,
-            "paused_user": 5,
-            "exempt": 6,
-            "completed": 7,
+            "unreleased": 5,
+            "paused_user": 6,
+            "exempt": 7,
+            "completed": 8,
         }
         items.sort(key=lambda x: (order_rank.get(x["smart_class"], 9), -int(x["last_checked_at"]), x["mc_sub_id"]))
 
@@ -568,6 +903,7 @@ class MCBridgeMixin:
             "min_resolution": cfg.mc_bridge_min_resolution,
             "require_chinese_sub": cfg.mc_bridge_require_chinese_sub,
             "reject_cam": cfg.mc_bridge_reject_cam,
+            "first_check_allow_paid": cfg.mc_bridge_first_check_allow_paid,
             "reclaim_allow_paid": cfg.mc_bridge_reclaim_allow_paid,
             "reclaim_max_points": cfg.mc_bridge_reclaim_max_points,
             "notify": cfg.mc_bridge_notify,
@@ -577,6 +913,7 @@ class MCBridgeMixin:
             "ops_ready": ops_ready,
             "capabilities": caps,
             "fetch_error": fetch_error,
+            "config_warnings": _detect_bridge_config_warnings(cfg, effective_cookie=self.effective_cookie_115(cfg)),
             "metrics": metrics,
             "dead_shares_count": len(dead_shares),
             "summary": summary,
@@ -597,6 +934,7 @@ class MCBridgeMixin:
             "id": f"mc_{int(detail.get('id') or 0)}",
             "title": title,
             "original_title": str(media.get("original_title") or ""),
+            "english_title": str(media.get("english_title") or ""),
             "year": str(media.get("year") or ""),
             "kind": kind,
             "tmdb_id": media.get("tmdb_id"),
@@ -634,11 +972,13 @@ class MCBridgeMixin:
         kind = str(media.get("kind") or "tv").lower()
         tmdb_id = media.get("tmdb_id")
         is_anime = False
+        td: Optional[Dict[str, Any]] = None
         if tmdb_id:
             try:
                 td = await self._fetch_title_details_cached(f"tmdb:{kind}:{int(tmdb_id)}")
                 is_anime = _is_anime_from_genres(td.get("genres"), td.get("genre_ids"))
             except Exception:
+                td = None
                 is_anime = False
 
         if kind == "movie":
@@ -667,20 +1007,137 @@ class MCBridgeMixin:
         total_matched = 0
         dead_skipped = 0
         stats: Dict[str, int] = {}
+        provider_counts: Dict[str, int] = {}
+        provider_errors: Dict[str, str] = {}
         paid_attempted = False
         try:
             quota_left = int(cfg.max_transfer_per_sync or 10)
+            mc_id_int = int(detail.get("id") or 0)
             for season, missing_eps in season_plan:
                 if quota_left <= 0:
                     break
                 virt = self._build_virtual_sub(detail, season, missing_eps, is_anime)
                 target_info = await self.resolve_target_paths(virt, cfg, allow_missing_root=dry_run)
+                is_chinese = _is_chinese_media(detail, td, str(target_info.get("library_name") or ""))
+                resolved_codes: set = set()
+                expected_codes = {f"S{season:02d}E{ep:02d}" for ep in missing_eps}
+
+                # Step 0 (TV incremental fast-path): check previously succeeded 115 share links FIRST!
+                # If all missing episodes are fulfilled from prior links, skip external TG/PanSou/RE0 search completely.
+                if kind == "tv" and mc_id_int > 0:
+                    prior_links = await self._get_mc_saved_shares(mc_id_int, season=season)
+                    live_prior = [pl for pl in prior_links if str(pl.get("code") or "") not in dead_shares]
+                    if live_prior:
+                        stats["prior_link_available"] = stats.get("prior_link_available", 0) + len(live_prior)
+                    if not dry_run and live_prior:
+                        season_satisfied = False
+                        for plink in live_prior:
+                            if quota_left <= 0:
+                                break
+                            pcode = str(plink.get("code") or "").strip()
+                            purl = str(plink.get("url") or "").strip()
+                            ppwd = str(plink.get("password") or "").strip()
+                            psrc = str(plink.get("source") or "prior_link").strip()
+                            if not pcode or not purl or pcode in resolved_codes or pcode in dead_shares:
+                                continue
+                            resolved_codes.add(pcode)
+                            stats["prior_link_checked"] = stats.get("prior_link_checked", 0) + 1
+                            prev_prog = plink.get("share_progress")
+                            if isinstance(prev_prog, dict) and prev_prog:
+                                virt.setdefault("share_progress", {})[pcode] = dict(prev_prog)
+                            try:
+                                pres = await self._transfer_share_link(
+                                    cd2,
+                                    http,
+                                    virt,
+                                    purl,
+                                    ppwd,
+                                    target_info,
+                                    cfg,
+                                    use_snap_precheck=True,
+                                    verify_snap_content=True,
+                                    source=psrc,
+                                    stats=stats,
+                                    remaining_quota=quota_left,
+                                )
+                            except Exception as exc:
+                                if _is_permanent_dead_share_error(exc):
+                                    await self._mark_dead_share(pcode, diag_message(exc))
+                                    await self._forget_mc_saved_share(mc_id_int, pcode)
+                                    dead_shares[pcode] = {"ts": int(time.time()), "reason": "dead_share"}
+                                    stats["dead_share_marked"] = stats.get("dead_share_marked", 0) + 1
+                                    continue
+                                err_txt = safe_error(exc)
+                                self.log.warning("MC 桥接 #%s 旧链预检临时异常（继续搜新源）: %s", detail.get("id"), err_txt)
+                                if "/115open" in err_txt.lower() and "cookie" in err_txt.lower():
+                                    stats["need_cookie_115"] = stats.get("need_cookie_115", 0) + 1
+                                else:
+                                    stats["transfer_transient_err"] = stats.get("transfer_transient_err", 0) + 1
+                                break
+                            pgot = pres.get("landed") or []
+                            new_prog = (virt.get("share_progress") or {}).get(pcode)
+                            if not pgot:
+                                p_reason = str(pres.get("reason") or "")
+                                if p_reason in ("share_invalid", "share_expired", "share_not_found"):
+                                    await self._mark_dead_share(pcode, p_reason)
+                                    await self._forget_mc_saved_share(mc_id_int, pcode)
+                                    dead_shares[pcode] = {"ts": int(time.time()), "reason": p_reason}
+                                    stats["dead_share_marked"] = stats.get("dead_share_marked", 0) + 1
+                                elif p_reason == "share_unchanged":
+                                    stats["prior_link_unchanged"] = stats.get("prior_link_unchanged", 0) + 1
+                                elif isinstance(new_prog, dict) and new_prog:
+                                    await self._remember_mc_saved_share(
+                                        mc_id_int,
+                                        code=pcode,
+                                        url=purl,
+                                        password=ppwd,
+                                        source=psrc,
+                                        season=season,
+                                        share_progress=new_prog,
+                                        bump_front=False,
+                                    )
+                                continue
+                            total_landed.extend(pgot)
+                            total_landed_bytes += int(pres.get("landed_bytes") or 0)
+                            stats["prior_link_landed"] = stats.get("prior_link_landed", 0) + len(pgot)
+                            if isinstance(pres.get("scan_target"), dict):
+                                last_scan_target = pres["scan_target"]
+                            quota_left = max(0, quota_left - len(pgot))
+                            await self._remember_mc_saved_share(
+                                mc_id_int,
+                                code=pcode,
+                                url=purl,
+                                password=ppwd,
+                                source=psrc,
+                                season=season,
+                                share_progress=new_prog if isinstance(new_prog, dict) else None,
+                                bump_front=True,
+                            )
+                            if expected_codes and expected_codes <= set(virt.get("landed_episodes") or []):
+                                season_satisfied = True
+                                break
+                        if season_satisfied or quota_left <= 0:
+                            continue
+                        landed_so_far = set(virt.get("landed_episodes") or [])
+                        if landed_so_far:
+                            rem_eps = [ep for ep in missing_eps if f"S{season:02d}E{ep:02d}" not in landed_so_far]
+                            if not rem_eps:
+                                continue
+                            virt["target_episodes"] = rem_eps
+                            expected_codes = {f"S{season:02d}E{ep:02d}" for ep in rem_eps}
+
                 raw_candidates = await self._discover_candidates(http, virt, cfg, readonly=dry_run)
+                for pk, pv in (virt.get("provider_counts") or {}).items():
+                    provider_counts[pk] = provider_counts.get(pk, 0) + int(pv or 0)
+                for pk, pv in (virt.get("provider_errors") or {}).items():
+                    if pv and pk not in provider_errors:
+                        provider_errors[pk] = str(pv)
                 total_candidates += len(raw_candidates)
 
-                scored: List[Tuple[int, int, Any]] = []
+                scored: List[Tuple[int, int, int, int, Any]] = []
                 for cand in raw_candidates:
                     if cand.link_type != "115":
+                        stats["non_115_skipped"] = stats.get("non_115_skipped", 0) + 1
                         continue
                     if cand.source in ("re0", "nullbr") and not cand.title.strip():
                         continue
@@ -689,22 +1146,30 @@ class MCBridgeMixin:
                         continue
                     paid = cand_fee == "locked"
                     if paid:
-                        # Strictly require BOTH global auto_unlock_with_budget AND bridge tiered reclaim opt-in.
-                        if cfg.re0_unlock_mode != "auto_unlock_with_budget" or not cfg.mc_bridge_reclaim_allow_paid:
+                        # Strictly require global auto_unlock_with_budget AND matching bridge opt-in.
+                        if cfg.re0_unlock_mode != "auto_unlock_with_budget" or not (
+                            cfg.mc_bridge_first_check_allow_paid or cfg.mc_bridge_reclaim_allow_paid
+                        ):
+                            stats["paid_skipped"] = stats.get("paid_skipped", 0) + 1
                             continue
-                        if not is_reclaim_attempt:
+                        if not is_reclaim_attempt and not cfg.mc_bridge_first_check_allow_paid:
                             stats["paid_deferred_for_reclaim"] = stats.get("paid_deferred_for_reclaim", 0) + 1
+                            continue
+                        if is_reclaim_attempt and not cfg.mc_bridge_reclaim_allow_paid:
+                            stats["paid_skipped"] = stats.get("paid_skipped", 0) + 1
                             continue
                         pts = getattr(cand, "points", None)
                         cap = min(int(cfg.mc_bridge_reclaim_max_points or 0), int(cfg.re0_max_points_per_unlock or 0))
                         if cap <= 0 or pts is None or int(pts) > cap:
                             stats["paid_over_reclaim_cap"] = stats.get("paid_over_reclaim_cap", 0) + 1
                             continue
-                    ok_match, reason, bonus = self._match(virt, cand.title)
+                    ok_match, reason, bonus = self._match(virt, cand.title, source=cand.source)
                     if not ok_match:
                         stats[reason] = stats.get(reason, 0) + 1
                         continue
-                    gate_ok, gate_reason = _passes_bridge_quality_gate(cand.title, cfg)
+                    gate_ok, gate_reason = _passes_bridge_quality_gate(
+                        cand.title, cfg, is_chinese_media=is_chinese
+                    )
                     if not gate_ok:
                         stats[gate_reason] = stats.get(gate_reason, 0) + 1
                         continue
@@ -716,20 +1181,21 @@ class MCBridgeMixin:
                         prefer_chinese_sub=cfg.prefer_chinese_sub,
                     )
                     if not q_ok:
+                        stats["quality_score_reject"] = stats.get("quality_score_reject", 0) + 1
                         continue
-                    scored.append((1 if paid else 0, -(bonus + q_score), cand))
+                    p_rank = _provider_priority_rank(cand, cfg)
+                    pts_sort = int(getattr(cand, "points", 0) or 0) if paid else 0
+                    scored.append((1 if paid else 0, p_rank, -(bonus + q_score), pts_sort, cand))
 
-                scored.sort(key=lambda x: (x[0], x[1]))
+                scored.sort(key=lambda x: (x[0], x[1], x[2], x[3]))
                 total_matched += len(scored)
                 if dry_run or not scored:
                     continue
 
                 re0 = Re0(self, http, cfg)
                 resolve_left = RE0_MAX_RESOLVES_PER_CHECK
-                resolved_codes = set()
                 cloud_keys = None
-                expected_codes = {f"S{season:02d}E{ep:02d}" for ep in missing_eps}
-                for _, _, cand in scored:
+                for _, _, _, _, cand in scored:
                     if quota_left <= 0:
                         break
                     if not cand.url:
@@ -792,8 +1258,12 @@ class MCBridgeMixin:
                             stats["dead_share_marked"] = stats.get("dead_share_marked", 0) + 1
                             continue
                         # Transient CD2/network/session error: NEVER blacklist share; stop this pass cleanly.
-                        self.log.warning("MC 桥接 #%s 临时转存异常（不拉黑分享）: %s", detail.get("id"), safe_error(exc))
-                        stats["transfer_transient_err"] = stats.get("transfer_transient_err", 0) + 1
+                        err_txt = safe_error(exc)
+                        self.log.warning("MC 桥接 #%s 临时转存异常（不拉黑分享）: %s", detail.get("id"), err_txt)
+                        if "/115open" in err_txt.lower() and "cookie" in err_txt.lower():
+                            stats["need_cookie_115"] = stats.get("need_cookie_115", 0) + 1
+                        else:
+                            stats["transfer_transient_err"] = stats.get("transfer_transient_err", 0) + 1
                         break
                     got = res.get("landed") or []
                     if not got:
@@ -808,6 +1278,17 @@ class MCBridgeMixin:
                     max_landed_res_rank = max(max_landed_res_rank, _detect_resolution_rank(cand.title))
                     if isinstance(res.get("scan_target"), dict):
                         last_scan_target = res["scan_target"]
+                    if kind == "tv" and mc_id_int > 0:
+                        await self._remember_mc_saved_share(
+                            mc_id_int,
+                            code=code,
+                            url=cand.url,
+                            password=cand.password,
+                            source=cand.source,
+                            season=season,
+                            share_progress=(virt.get("share_progress") or {}).get(code),
+                            bump_front=True,
+                        )
                     quota_left = max(0, quota_left - len(got))
                     if kind == "movie" and got:
                         break
@@ -836,6 +1317,8 @@ class MCBridgeMixin:
             "quality_filtered": q_filtered,
             "dead_skipped": dead_skipped,
             "remaining_missing": remaining,
+            "provider_counts": provider_counts,
+            "provider_errors": provider_errors,
             "stats": stats,
         }
 
@@ -900,6 +1383,36 @@ class MCBridgeMixin:
                     })
                 return {"mc_sub_id": mc_sub_id, "smart_class": "completed", "decision": "completed", "reason": "当前无已播缺失集"}
 
+            movie_unreleased = False
+            unreleased_reason = ""
+            if kind == "movie" and parsed["missing_count"] > 0:
+                title_details = None
+                tmdb_id = media.get("tmdb_id")
+                if tmdb_id and not media.get("release_date"):
+                    try:
+                        title_details = await self._fetch_title_details_cached(f"tmdb:movie:{int(tmdb_id)}")
+                    except Exception:
+                        title_details = None
+                movie_unreleased, unreleased_reason = _is_unreleased_movie(detail, title_details)
+                if movie_unreleased and not force_cloud:
+                    note = f"该电影尚未上映（{unreleased_reason}），自动跳过不占分流名额，待上映后再查"
+                    if not dry_run:
+                        restored = True
+                        if was_paused_by_plugin:
+                            restored = await self._set_mc_tracking_state(mc_sub_id, "active")
+                        await self._update_mc_record(mc_sub_id, {
+                            "state": "unreleased",
+                            "paused_by_plugin": not restored,
+                            "last_checked_at": int(now),
+                            "last_reason": note,
+                        })
+                    return {
+                        "mc_sub_id": mc_sub_id,
+                        "smart_class": "unreleased",
+                        "decision": "unreleased",
+                        "reason": note,
+                    }
+
             active_dls = await self._fetch_mc_active_downloads(mc_sub_id)
             healthy_dl = _has_healthy_active_download(active_dls)
             stuck_reclaim = reason == "download_stuck" and not healthy_dl
@@ -908,7 +1421,7 @@ class MCBridgeMixin:
                     restored = True
                     if was_paused_by_plugin:
                         restored = await self._set_mc_tracking_state(mc_sub_id, "active")
-                    note = "在途下载状态查询失败，保守让路给 PT" if active_dls is None else "检测到 PT/下载器正在下载，网盘自动让路"
+                    note = "暂无法读取下载器状态，为防冲突先让路给 PT" if active_dls is None else "检测到 PT 正在下载中，网盘自动让路不冲突"
                     await self._update_mc_record(mc_sub_id, {
                         "state": "pt_downloading",
                         "paused_by_plugin": not restored,
@@ -919,7 +1432,7 @@ class MCBridgeMixin:
                     "mc_sub_id": mc_sub_id,
                     "smart_class": "pt_downloading",
                     "decision": "yield_to_pt",
-                    "reason": "在途下载状态查询失败，保守让路给 PT" if active_dls is None else "检测到 PT/下载器正在下载，网盘自动让路",
+                    "reason": "暂无法读取下载器状态，为防冲突先让路给 PT" if active_dls is None else "检测到 PT 正在下载中，网盘自动让路不冲突",
                 }
 
             reclaim_sec = _reclaim_cooldown_seconds(cfg, int(prev.get("consecutive_misses") or 1))
@@ -938,7 +1451,7 @@ class MCBridgeMixin:
                     "mc_sub_id": mc_sub_id,
                     "smart_class": "pt_fallback",
                     "decision": "wait_pt",
-                    "reason": f"PT 兜底窗口内（剩余约 {left_min} 分钟后复查网盘）",
+                    "reason": f"已交给 PT 兜底（约 {left_min} 分钟后若还没下到会自动再查网盘）",
                     "reclaim_left_minutes": left_min,
                 }
 
@@ -994,9 +1507,19 @@ class MCBridgeMixin:
             landed = (cloud_res or {}).get("landed") or []
             matched = int((cloud_res or {}).get("matched") or 0)
             q_filtered = int((cloud_res or {}).get("quality_filtered") or 0)
+            miss_detail = _format_cloud_miss_detail(cloud_res, cfg)
+            check_detail = {
+                "candidates": int((cloud_res or {}).get("candidates") or 0),
+                "matched": matched,
+                "quality_filtered": q_filtered,
+                "provider_counts": (cloud_res or {}).get("provider_counts") or {},
+                "provider_errors": (cloud_res or {}).get("provider_errors") or {},
+                "stats": (cloud_res or {}).get("stats") or {},
+                "summary": miss_detail,
+            }
             if dry_run:
                 decision = "cloud_reclaim_ready" if (matched > 0 and is_reclaim_attempt) else ("cloud_ready" if matched > 0 else "pt_fallback")
-                qf_note = f"（已按画质/中字门槛过滤 {q_filtered} 条）" if q_filtered else ""
+                qf_note = f"（已过滤不达标 {q_filtered} 条）" if q_filtered else ""
                 return {
                     "mc_sub_id": mc_sub_id,
                     "dry_run": True,
@@ -1005,19 +1528,30 @@ class MCBridgeMixin:
                     "cloud_candidates": (cloud_res or {}).get("candidates", 0),
                     "cloud_matched": matched,
                     "quality_filtered": q_filtered,
-                    "reason": (f"预演命中 {matched} 条达标 115 网盘资源，将优先走网盘秒存{qf_note}"
-                               if matched > 0 else f"预演未命中达标免费 115 资源{qf_note}，将放行给 PT"),
+                    "check_detail": check_detail,
+                    "reason": (f"预演命中 {matched} 条达标免费 115 资源，可优先走网盘秒存{qf_note}"
+                               if matched > 0 else f"预演未找到可用免费 115 资源（{miss_detail}），将交由 PT 下载"),
                 }
 
             if landed:
+                self._notify_strm_archived('mc_bridge')
                 new_state = "cloud_reclaimed" if is_reclaim_attempt else "cloud_landed"
                 landed_bytes = int((cloud_res or {}).get("landed_bytes") or 0)
                 scan_target = (cloud_res or {}).get("scan_target")
-                note = (
-                    f"PT 未下到，已切回网盘秒存 {len(landed)} 个文件并触发扫库"
-                    if is_reclaim_attempt
-                    else f"优先走网盘秒存 {len(landed)} 个文件并触发扫库"
-                )
+                prior_landed = int(((cloud_res or {}).get("stats") or {}).get("prior_link_landed") or 0)
+                via_prior_only = prior_landed >= len(landed) and int((cloud_res or {}).get("candidates") or 0) == 0
+                if via_prior_only:
+                    note = (
+                        f"PT 超时未下到，已从上次成功 115 旧链秒存新增 {len(landed)} 个文件并通知扫库"
+                        if is_reclaim_attempt
+                        else f"已从上次成功 115 旧链秒存新增 {len(landed)} 个文件并通知扫库"
+                    )
+                else:
+                    note = (
+                        f"PT 超时未下到，已切回网盘秒存 {len(landed)} 个文件并通知扫库"
+                        if is_reclaim_attempt
+                        else f"已优先通过网盘秒存 {len(landed)} 个文件并通知扫库"
+                    )
                 new_res_rank = max(int(prev.get("best_res_rank") or 0), int((cloud_res or {}).get("max_res_rank") or 0))
                 target_rank = _RES_RANK.get(str(cfg.mc_bridge_upgrade_target or "2160p").lower(), 3)
                 patch_rec: Dict[str, Any] = {
@@ -1070,15 +1604,33 @@ class MCBridgeMixin:
                     "reason": note,
                 }
 
+            if movie_unreleased:
+                note = f"该电影尚未上映（{unreleased_reason}），{miss_detail}；已交回 MovieClaw 等待上映档期，不强行搜 PT"
+                await self._update_mc_record(mc_sub_id, {
+                    "state": "unreleased",
+                    "paused_by_plugin": still_paused,
+                    "pt_fallback_since": 0,
+                    "last_checked_at": int(now),
+                    "last_reason": note,
+                })
+                return {
+                    "mc_sub_id": mc_sub_id,
+                    "smart_class": "unreleased",
+                    "decision": "unreleased",
+                    "pt_kicked": False,
+                    "check_detail": check_detail,
+                    "reason": note,
+                }
+
             kicked = False
             if not is_reclaim_attempt and not still_paused:
                 kicked = await self._kick_mc_pt_search(mc_sub_id)
             misses = int(prev.get("consecutive_misses") or 0) + 1
             next_wait_min = max(1, _reclaim_cooldown_seconds(cfg, misses) // 60)
             note = (
-                f"网盘复查仍无免费 115 资源，继续由 PT 兜底（约 {next_wait_min} 分钟后复查）"
+                f"网盘复查暂无可用免费源（{miss_detail}），继续交由 PT 兜底，约 {next_wait_min} 分钟后再查"
                 if is_reclaim_attempt
-                else f"未找到可用免费 115 资源，已放行给 PT 搜索（约 {next_wait_min} 分钟内未下到将复查网盘）"
+                else f"网盘暂无可用免费源（{miss_detail}），已交由 PT 搜索下载，{next_wait_min} 分钟内未下到将再查网盘"
             )
             await self._update_mc_record(mc_sub_id, {
                 "state": "pt_fallback",
@@ -1099,6 +1651,7 @@ class MCBridgeMixin:
                 "smart_class": "pt_fallback",
                 "decision": "pt_fallback",
                 "pt_kicked": kicked,
+                "check_detail": check_detail,
                 "reason": note,
             }
 
@@ -1151,11 +1704,13 @@ class MCBridgeMixin:
             kind = str(media.get("kind") or "tv").lower()
             tmdb_id = media.get("tmdb_id")
             is_anime = False
+            td_up: Optional[Dict[str, Any]] = None
             if tmdb_id:
                 try:
-                    td = await self._fetch_title_details_cached(f"tmdb:{kind}:{int(tmdb_id)}")
-                    is_anime = _is_anime_from_genres(td.get("genres"), td.get("genre_ids"))
+                    td_up = await self._fetch_title_details_cached(f"tmdb:{kind}:{int(tmdb_id)}")
+                    is_anime = _is_anime_from_genres(td_up.get("genres"), td_up.get("genre_ids"))
                 except Exception:
+                    td_up = None
                     is_anime = False
 
             # Build per-season upgrade plan scoped to already-imported episodes (never mix in missing/unaired eps).
@@ -1198,8 +1753,9 @@ class MCBridgeMixin:
                     virt = self._build_virtual_sub(detail, season_num, target_eps, is_anime)
                     virt["best_version"] = True
                     target_info = await self.resolve_target_paths(virt, cfg, allow_missing_root=dry_run)
+                    is_chinese_up = _is_chinese_media(detail, td_up, str(target_info.get("library_name") or ""))
                     raw_candidates = await self._discover_candidates(http, virt, cfg, readonly=dry_run)
-                    scored: List[Tuple[int, int, Any]] = []
+                    scored: List[Tuple[int, int, int, Any]] = []
                     for cand in raw_candidates:
                         if cand.link_type != "115":
                             continue
@@ -1210,10 +1766,12 @@ class MCBridgeMixin:
                         c_rank = _detect_resolution_rank(cand.title)
                         if c_rank <= cur_rank or c_rank < min(2, target_rank):
                             continue
-                        ok_match, _, bonus = self._match(virt, cand.title)
+                        ok_match, _, bonus = self._match(virt, cand.title, source=cand.source)
                         if not ok_match:
                             continue
-                        gate_ok, _ = _passes_bridge_quality_gate(cand.title, cfg)
+                        gate_ok, _ = _passes_bridge_quality_gate(
+                            cand.title, cfg, is_chinese_media=is_chinese_up
+                        )
                         if not gate_ok:
                             continue
                         q_ok, q_score, _ = score_media_quality(
@@ -1222,9 +1780,9 @@ class MCBridgeMixin:
                         )
                         if not q_ok:
                             continue
-                        scored.append((-c_rank, -(bonus + q_score), cand))
+                        scored.append((-c_rank, _provider_priority_rank(cand, cfg), -(bonus + q_score), cand))
 
-                    scored.sort(key=lambda x: (x[0], x[1]))
+                    scored.sort(key=lambda x: (x[0], x[1], x[2]))
                     matched_higher += len(scored)
                     if dry_run or not scored:
                         continue
@@ -1234,7 +1792,7 @@ class MCBridgeMixin:
                     resolved_codes = set()
                     season_upgraded_eps: set = set()
                     season_best_rank = cur_rank
-                    for neg_rank, _, cand in scored:
+                    for neg_rank, _, _, cand in scored:
                         if quota_left <= 0:
                             break
                         if not cand.url:
@@ -1304,6 +1862,7 @@ class MCBridgeMixin:
 
             done = bool(upgrade_plan) and seasons_reached_target >= len(upgrade_plan) and best_found_rank >= target_rank
             if upgraded_files:
+                self._notify_strm_archived('mc_bridge_upgrade')
                 note = f"网盘洗高码替换 {len(upgraded_files)} 个文件（已达目标停洗）" if done else f"网盘洗高码替换 {len(upgraded_files)} 个文件"
                 await self._update_mc_record(mc_id, {
                     "best_res_rank": best_found_rank,
@@ -1347,9 +1906,15 @@ class MCBridgeMixin:
                     "paused_by_plugin": not restored,
                     "pt_fallback_since": now,
                     "last_checked_at": now,
-                    "last_reason": "手动放行给 PT 兜底" if restored else "恢复追踪失败，请稍后重试安全恢复",
+                    "last_reason": "已手动交给 PT 搜索下载" if restored else "恢复 MovieClaw 追踪失败，请点击「安全恢复暂缓」重试",
                 })
-                return {"mc_sub_id": mc_id, "smart_class": "pt_fallback", "pt_kicked": kicked, "ok": restored}
+                return {
+                    "mc_sub_id": mc_id,
+                    "smart_class": "pt_fallback",
+                    "pt_kicked": kicked,
+                    "ok": restored,
+                    "reason": "已手动交给 PT 搜索下载" if restored else "恢复 MovieClaw 追踪失败，请稍后重试",
+                }
         if action == "exclude":
             async with self._mc_lock(mc_id):
                 await self._mutate_bridge_scope_lists(add_excluded=mc_id)
@@ -1359,18 +1924,28 @@ class MCBridgeMixin:
                 await self._update_mc_record(mc_id, {
                     "state": "exempt",
                     "paused_by_plugin": not restored,
-                    "last_reason": "已手动豁免，交由 MC 原生管理",
+                    "last_reason": "已设为不走网盘分流，改由 MovieClaw 原样走 PT",
                 })
-                return {"mc_sub_id": mc_id, "smart_class": "exempt", "ok": restored}
+                return {
+                    "mc_sub_id": mc_id,
+                    "smart_class": "exempt",
+                    "ok": restored,
+                    "reason": "已设为不走网盘分流，改由 MovieClaw 原样走 PT",
+                }
         if action == "include":
             async with self._mc_lock(mc_id):
                 await self._mutate_bridge_scope_lists(add_selected=mc_id)
                 await self._update_mc_record(mc_id, {
                     "state": "pending",
-                    "last_reason": "已纳入智能分流接管范围",
+                    "last_reason": "已加入网盘优先分流，等待下次检索",
                 })
-                return {"mc_sub_id": mc_id, "smart_class": "pending", "ok": True}
-        raise PublicError(400, "不支持的 MC 桥接操作")
+                return {
+                    "mc_sub_id": mc_id,
+                    "smart_class": "pending",
+                    "ok": True,
+                    "reason": "已加入网盘优先分流",
+                }
+        raise PublicError(400, "不支持的智能分流操作")
 
     async def _mutate_bridge_scope_lists(
         self, *, add_selected: Optional[int] = None, add_excluded: Optional[int] = None
@@ -1566,6 +2141,12 @@ class MCBridgeMixin:
                     if pruned_orphans:
                         await self._save_mc_bridge_records_unlocked(fresh)
                         records = fresh
+                    all_shares = await self._load_mc_saved_shares_unlocked()
+                    share_orphans = [k for k in all_shares if k not in live_ids]
+                    if share_orphans:
+                        for k in share_orphans:
+                            all_shares.pop(k, None)
+                        await self._save_mc_saved_shares_unlocked(all_shares)
 
         # Self-heal any subscription previously paused by the plugin before an unexpected crash,
         # and advance 3-stage pipeline tracking (115_saved -> mc_imported or targeted auto-rescan).
@@ -1629,6 +2210,7 @@ class MCBridgeMixin:
                 await self._bump_mc_metrics(auto_rescans=auto_rescans)
 
         candidates: List[Tuple[int, float, int]] = []
+        cur_year = int(_today_iso_cn()[:4])
         for ms in mc_subs:
             mc_id = int(ms.get("id") or 0)
             st = str(ms.get("status") or "active").lower()
@@ -1644,6 +2226,15 @@ class MCBridgeMixin:
             r_state = str(rec.get("state") or "")
             pt_since = float(rec.get("pt_fallback_since") or 0)
             last_chk = float(rec.get("last_checked_at") or 0)
+            if r_state == "unreleased" and last_chk > 0 and (now - last_chk) < 86400:
+                continue
+            media = ms.get("media") or {}
+            if str(media.get("kind") or "").lower() == "movie":
+                try:
+                    if int(media.get("year") or 0) > cur_year:
+                        continue
+                except (TypeError, ValueError):
+                    pass
             cd_sec = _reclaim_cooldown_seconds(cfg, int(rec.get("consecutive_misses") or 1))
             if r_state == "pt_fallback" and pt_since > 0 and (now - pt_since) < cd_sec:
                 continue
@@ -1652,12 +2243,19 @@ class MCBridgeMixin:
 
         candidates.sort(key=lambda x: (x[0], x[1], x[2]))
         results = []
-        landed = reclaimed = pt_fallback = cloud_matched = 0
-        for _, _, mc_id in candidates[:max_n]:
+        landed = reclaimed = pt_fallback = cloud_matched = skipped_unreleased = 0
+        evaluated_slots = 0
+        for _, _, mc_id in candidates:
+            if evaluated_slots >= max_n:
+                break
             try:
                 res = await self.evaluate_mc_subscription(mc_id, reason="poll", dry_run=dry_run)
                 results.append(res)
                 dec = res.get("decision")
+                if dec == "unreleased":
+                    skipped_unreleased += 1
+                    continue
+                evaluated_slots += 1
                 if dec == "cloud_landed":
                     landed += int(res.get("landed") or 0)
                 elif dec == "cloud_reclaimed":
@@ -1671,6 +2269,7 @@ class MCBridgeMixin:
                 elif dec == "pt_fallback":
                     pt_fallback += 1
             except Exception as exc:
+                evaluated_slots += 1
                 results.append({"mc_sub_id": mc_id, "error": safe_error(exc)})
             if not dry_run and cfg.pace_seconds > 0:
                 await asyncio.sleep(min(cfg.pace_seconds, 2.0))
@@ -1715,6 +2314,7 @@ class MCBridgeMixin:
             "cloud_matched": cloud_matched,
             "reclaimed": reclaimed,
             "pt_fallback": pt_fallback,
+            "skipped_unreleased": skipped_unreleased,
             "recovered_paused": recovered_paused,
             "auto_rescans": auto_rescans,
             "cloud_upgrades": cloud_upgrades,
@@ -1788,4 +2388,35 @@ class MCBridgeMixin:
             except Exception as exc:
                 self.log.warning("处理 MC 事件(%s, #%s)失败: %s", event_kind, mc_id, safe_error(exc))
                 return {"mc_sub_id": mc_id, "error": safe_error(exc)}
+
+    def dispatch_mc_event_background(self, event_kind: str, payload: Any) -> Optional[asyncio.Task]:
+        """Run long-running MC subscription events outside host event-bus timeout (e.g. 30s limit)."""
+        mc_sub_id = getattr(payload, "subscription_id", None)
+        if mc_sub_id is None and isinstance(payload, dict):
+            mc_sub_id = payload.get("subscription_id")
+        if not mc_sub_id:
+            return None
+        mc_id = int(mc_sub_id)
+        inflight: Dict[int, asyncio.Task] = getattr(self, "_mc_bg_inflight", None)
+        if inflight is None:
+            inflight = {}
+            self._mc_bg_inflight = inflight
+        existing = inflight.get(mc_id)
+        if existing is not None and not existing.done():
+            return existing
+
+        async def _runner() -> None:
+            try:
+                await self.on_mc_subscription_event(event_kind, payload)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self.log.warning("后台处理 MC 事件(%s, #%s)失败: %s", event_kind, mc_id, safe_error(exc))
+            finally:
+                if inflight.get(mc_id) is task:
+                    inflight.pop(mc_id, None)
+
+        task = asyncio.create_task(_runner(), name=f"mc_bridge_{event_kind}_{mc_id}")
+        inflight[mc_id] = task
+        return task
         return None
