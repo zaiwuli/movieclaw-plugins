@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-24T22:33:58Z",
+  "generated_at": "2026-12-25T00:07:08Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -5678,7 +5678,7 @@
       "id": "yunpan-sub",
       "name": "云盘追更",
       "summary": "115 影视追更与自动分库，支持影巢代理一键授权、分季缺集矩阵与熔断自愈",
-      "description": "基于 CloudDrive2 API Token（零本地 FUSE 挂载、可选 115 扫码/Cookie）的 MovieClaw 115 影视追更插件。原生对接 MovieClaw 收藏范围自动分库、同名动漫/真人剧四道防串片防线、待确认收件箱安全兜底、单季隔离/多季分流、只读预演、分季缺集矩阵、单集定向检查、批量管理、六项体检、可选洗版、手选库保护、24 小时追更动态与片源熔断自愈。",
+      "description": "MovieClaw 统一 115 媒体中心（CMS 融合控制台）：原生融合 115 STRM 媒体库同步、115 分享直连 302 播放、云端自动整理与 SHA1 查重、115 追更订阅、网盘优先分流与内嵌影音增强（秒传优先 / 爆米花适配）。",
       "category": "tools",
       "author": {
         "name": "community",
