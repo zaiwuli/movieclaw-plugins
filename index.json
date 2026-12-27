@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-27T04:42:21Z",
+  "generated_at": "2026-12-27T12:46:46Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -26,7 +26,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=actor-avatar",
-      "downloads": 93,
+      "downloads": 95,
       "latest": "0.5.1",
       "latest_stable": "0.5.1",
       "versions": [
@@ -109,7 +109,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cast-cn",
-      "downloads": 101,
+      "downloads": 103,
       "latest": "0.3.5",
       "latest_stable": "0.3.5",
       "versions": [
@@ -304,7 +304,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cloud-115",
-      "downloads": 157,
+      "downloads": 160,
       "latest": "0.1.0-beta.4",
       "latest_stable": null,
       "versions": [
@@ -1387,7 +1387,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=douban-wish",
-      "downloads": 47,
+      "downloads": 48,
       "latest": "1.1.0",
       "latest_stable": "1.1.0",
       "versions": [
@@ -2690,7 +2690,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=p115-import",
-      "downloads": 37,
+      "downloads": 38,
       "latest": "0.6.2",
       "latest_stable": "0.6.2",
       "versions": [
@@ -3570,7 +3570,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pt-keepalive",
-      "downloads": 123,
+      "downloads": 125,
       "latest": "0.2.4",
       "latest_stable": "0.2.4",
       "versions": [
@@ -3739,7 +3739,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pt-site-pack",
-      "downloads": 120,
+      "downloads": 121,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
@@ -4258,7 +4258,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=segment-shorts",
-      "downloads": 18,
+      "downloads": 22,
       "latest": "0.2.3",
       "latest_stable": "0.2.3",
       "versions": [
@@ -4890,7 +4890,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/o1xhack/movieclaw-trakt/issues/new",
-      "downloads": 29,
+      "downloads": 30,
       "latest": "0.5.3",
       "latest_stable": "0.5.3",
       "versions": [
@@ -5165,7 +5165,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=trim-media",
-      "downloads": 12,
+      "downloads": 14,
       "latest": "0.2.3",
       "latest_stable": "0.2.3",
       "versions": [
@@ -5257,7 +5257,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=tv-home",
-      "downloads": 13,
+      "downloads": 14,
       "latest": "0.1.0",
       "latest_stable": "0.1.0",
       "versions": [
@@ -5349,7 +5349,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=watch-friends",
-      "downloads": 48,
+      "downloads": 49,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
