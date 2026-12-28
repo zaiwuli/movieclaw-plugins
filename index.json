@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-27T21:56:23Z",
+  "generated_at": "2026-12-28T05:07:06Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -26,7 +26,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=actor-avatar",
-      "downloads": 95,
+      "downloads": 96,
       "latest": "0.5.1",
       "latest_stable": "0.5.1",
       "versions": [
@@ -109,7 +109,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cast-cn",
-      "downloads": 103,
+      "downloads": 107,
       "latest": "0.3.5",
       "latest_stable": "0.3.5",
       "versions": [
@@ -304,7 +304,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cloud-115",
-      "downloads": 160,
+      "downloads": 162,
       "latest": "0.1.0-beta.4",
       "latest_stable": null,
       "versions": [
@@ -744,7 +744,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cloud-123",
-      "downloads": 22,
+      "downloads": 23,
       "latest": "1.0.0",
       "latest_stable": "1.0.0",
       "versions": [
@@ -1283,7 +1283,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=douban-rank-subscribe",
-      "downloads": 35,
+      "downloads": 36,
       "latest": "1.0.1",
       "latest_stable": "1.0.1",
       "versions": [
@@ -1387,7 +1387,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=douban-wish",
-      "downloads": 48,
+      "downloads": 49,
       "latest": "1.1.0",
       "latest_stable": "1.1.0",
       "versions": [
@@ -1500,6 +1500,91 @@
               "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/drive-rapid-first-v1.0.0/drive-rapid-first-1.0.0.mcplugin",
               "sha256": "973fa0f34818d76b3d5fbbe3dcde000fa2953c0cdd9648ad84173786ba2cefff",
               "size": 10537
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hongguo-web",
+      "name": "红果短剧",
+      "summary": "红果短剧浏览搜索、离线解密播放、高码率下载与海报/NFO 刮削",
+      "description": "红果短剧（果壳剧场）插件：提供推荐、榜单、最新、分类筛选、剧名搜索、红果 App 分享文案解析、纯离线 CENC 解密流式播放、自动连播、高码率批量下载与海报/NFO 刮削。",
+      "category": "tools",
+      "author": {
+        "name": "Migflyway",
+        "url": "https://github.com/Migflyway"
+      },
+      "homepage": "https://github.com/sunnysky123/hongguo-web",
+      "repository": "https://github.com/movieclaw/movieclaw-plugins/tree/main/plugins/hongguo-web",
+      "license": "MIT",
+      "origin": "official",
+      "icon": {
+        "url": "https://github.com/movieclaw/movieclaw-plugins/releases/download/catalog/hongguo-web-icon-b18ce3a8f9269f53.svg",
+        "sha256": "b18ce3a8f9269f53667c02366920a66450f4c89b5f1a908b59b7b157fc16c3ed",
+        "size": 340
+      },
+      "screenshots": [],
+      "deprecated": null,
+      "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=hongguo-web",
+      "downloads": 0,
+      "latest": "0.2.8",
+      "latest_stable": "0.2.8",
+      "versions": [
+        {
+          "version": "0.2.8",
+          "prerelease": false,
+          "released_at": "2026-12-28T05:05:32Z",
+          "yanked": null,
+          "notes": "- **修复多季短剧在 MovieClaw 媒体库只显示第 1 季（后续季被拆进待识别清单）的问题**：\n  - **根因**：红果多季短剧/漫剧（如 7 季、11 季）在 TMDB 往往仅收录了第 1 季。当 `tvshow.nfo` 缺少 `<tmdbid>` 时，MovieClaw 扫描器按名称收敛识别各季，第 1 季命中 TMDB 正式入库，但第 2～N 季触发「季数反证（本地 S02 vs 候选共 1 季）」被全部打入待识别清单，导致同一部剧在库内被拆裂、主墙只显示第 1 季。\n  - **修复**：新增只读权限 `search.titles` 与扫描联动权限 `library.scan.start`，在生成/更新 `tvshow.nfo` 时自动通过 MovieClaw 宿主保守匹配精确 TMDB 剧集 ID（标题归一精确相等且年份偏差 ≤2 年）并写入 `<tmdbid>` 与 `<uniqueid type=\"tmdb\" default=\"true\">`，使 MovieClaw 扫描器对所有 `Season 01..NN` 走 NFO 身份直通，完整聚合为同一部多季剧集。\n  - **单季续下自动归并**：单独下载某剧的第 2 季（即使上游标注为次年）时，自动检测并复用下载目录中已有的同名剧集目录（沿用首播年份与 TMDB ID），不再拆成多个年份目录。\n  - **新增存量修复与迁移接口 `POST /admin/repair-multiseason`**：支持合并旧版按季拆散的目录（如 `剧名第一季 (2025)` + `剧名第二季 (2026)` 或不同年份拆目录，自动重排 `Season NN`、`SxxEyy` 文件名、分集 `.nfo` `<season>` 与季海报），为既有 `tvshow.nfo` 无损补齐 `<tmdbid>`，并自动触发对应 MovieClaw 媒体库增量重扫。\n",
+          "changelog_url": "https://github.com/movieclaw/movieclaw-plugins/releases/tag/hongguo-web-v0.2.8",
+          "source_url": "https://github.com/movieclaw/movieclaw-plugins/tree/hongguo-web-v0.2.8/plugins/hongguo-web",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/movieclaw/movieclaw-plugins/hongguo-web-v0.2.8/plugins/hongguo-web/README.md",
+            "sha256": "608e01ce7e7e78f4599c7434efa722218cf7186a44de3324358c9036d2821426",
+            "size": 5337
+          },
+          "runtime": "process",
+          "sdk": "^1.0",
+          "requires": {
+            "plugin-routes": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-health": "^1.0",
+            "host-ops": "^1.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "search.titles",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              },
+              {
+                "path": "staging",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "hongguo-web-0.2.8.mcplugin",
+              "url": "https://github.com/movieclaw/movieclaw-plugins/releases/download/hongguo-web-v0.2.8/hongguo-web-0.2.8.mcplugin",
+              "sha256": "c5d3ae46b4469bed1d779ccc54053ed34edccc8451a1de4d40115dcff4048ef1",
+              "size": 336144
             }
           ]
         }
@@ -2256,7 +2341,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=movie-voice",
-      "downloads": 34,
+      "downloads": 35,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
@@ -2535,7 +2620,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=notifyhub",
-      "downloads": 50,
+      "downloads": 51,
       "latest": "2.3.0",
       "latest_stable": "2.3.0",
       "versions": [
@@ -2672,7 +2757,7 @@
       "id": "p115-import",
       "name": "115 分享转存入库",
       "summary": "115 分享 / ed2k 转存入库：复用原生识别分库与批次季集，转存后范围扫描核验，带看板。",
-      "description": "适配 MovieClaw v0.44：链接持久受理、复用原生识别/分库/命名/季集仲裁，转存后仅扫描本次作品网盘目录并逐文件核验。支持管理员工作台与成员共享入库：成员仅可预演、提交、确认作品和查看共享进度，原链接加密保存；账号登录、全局设置、取消、维护及删除旧文件仍仅管理员可用。旧文件默认保留待确认，可在设置中开启洗版后自动清理；一个分享包含多部作品时自动按作品拆分转存。",
+      "description": "可选三档速度，自动退避，批次并行识别、串行写入。优先使用 OpenAPI 统计、分页盘点和整理；分享接收等必要操作用网页接口。支持定时清理非空暂存子目录，默认关闭，须管理员单独确认。首次使用请在 115 自建独立暂存文件夹并在页面验证路径。115 分享、电驴、磁力先整批存入已验证的暂存目录，到齐后按真实文件识别整理、复用原生识别/分库/命名/季集仲裁，匹配的外挂字幕跟随视频改名归位。转存后仅扫描本次作品网盘目录并逐文件核验。支持管理员工作台与成员共享入库：成员仅可预演、提交、确认作品和查看共享进度，原链接加密保存；账号登录、全局设置、取消、维护及删除旧文件仍仅管理员可用。旧文件默认保留待确认，可在设置中开启洗版后自动清理；一个分享包含多部作品时自动按作品拆分整理。",
       "category": "library",
       "author": {
         "name": "zzj6666",
@@ -2690,10 +2775,75 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=p115-import",
-      "downloads": 38,
-      "latest": "0.6.2",
-      "latest_stable": "0.6.2",
+      "downloads": 39,
+      "latest": "0.8.4",
+      "latest_stable": "0.8.4",
       "versions": [
+        {
+          "version": "0.8.4",
+          "prerelease": false,
+          "released_at": "2026-12-28T04:59:11Z",
+          "yanked": null,
+          "notes": "自 0.6.2 以来的主要更新：\n\n统一暂存与整理\n\n- 新任务先把整批文件收入 115 网盘上已验证的独立暂存目录，到齐后再以实际目录快照驱动原有的作品识别、分库与季集仲裁入库；不再依赖分享页的即时目录结构。首次使用需在 115 自建独立的暂存文件夹，并在「115 转存」页面验证并保存路径。\n- 优先使用 115 开放平台（OpenAPI）做暂存统计、分页盘点与批量整理；分享接收、批量异名改名等开放平台没有的接口仍走网页接口，必要时自动回落。统计只用于控制轮询节奏，文件、目录及归属再单独确认。\n- 提供保守 / 均衡 / 快速三档访问速度，并按账号统一节奏、失败自动退避；批次识别并行、写入串行，遵循单账号限速，中断按检查点续跑。\n\n外挂字幕\n\n- 外挂字幕先在整包范围内确定唯一归属，再按作品过滤，跟随视频改名归位；无把握时不搬运，避免错配。\n\n暂存清理\n\n- 新增可选的定时清理非空暂存子目录（默认关闭，须管理员在设置中单独确认并填写已核对的暂存根编号），按计划把匹配的批次目录或全部直接子目录移入回收站，不立即物理删除。\n- 转存后仍只扫描本次作品的网盘目录并逐文件核验，不触发整库扫描；旧文件默认保留待确认。\n\n其它\n\n- 清单新增 `scheduled-tasks` 契约用于夜间清理任务；权限、只读模型路径与独立进程运行方式沿用原版。\n- 回归测试补充统一暂存、字幕归属、三档限速与定时清理等路径，测试全部使用内存假网盘与假宿主，不访问真实网盘、不删除真实文件。\n",
+          "changelog_url": "https://github.com/movieclaw/movieclaw-plugins/releases/tag/p115-import-v0.8.4",
+          "source_url": "https://github.com/movieclaw/movieclaw-plugins/tree/p115-import-v0.8.4/plugins/p115-import",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/movieclaw/movieclaw-plugins/p115-import-v0.8.4/plugins/p115-import/README.md",
+            "sha256": "8ddfbe36e6b62bc5390957b39a78b7d0828bdd8ca352f8fc3c572152f3e91f0c",
+            "size": 6987
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "scheduled-tasks": "^1.1",
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-jobs": "^1.0",
+            "plugin-events": "^1.0",
+            "job-handlers": "^1.1"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "dl.resolve-target",
+              "discover.get-title-details",
+              "search.titles",
+              "library.list",
+              "library.items.get",
+              "library.scan.start",
+              "library.items.delete-file",
+              "jobs.show",
+              "jobs.list",
+              "jobs.retry",
+              "jobs.cancel",
+              "scrape.show"
+            ],
+            "paths": [
+              {
+                "path": "/app/models/torrent-ner",
+                "mode": "read"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "p115-import-0.8.4.mcplugin",
+              "url": "https://github.com/movieclaw/movieclaw-plugins/releases/download/p115-import-v0.8.4/p115-import-0.8.4.mcplugin",
+              "sha256": "3055bb4d22e32fd7fdf144a4d5279c4eff9f580a657bf4bf4b1c8e5244d47566",
+              "size": 244278
+            }
+          ]
+        },
         {
           "version": "0.6.2",
           "prerelease": false,
@@ -3570,7 +3720,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pt-keepalive",
-      "downloads": 125,
+      "downloads": 126,
       "latest": "0.2.4",
       "latest_stable": "0.2.4",
       "versions": [
@@ -3739,7 +3889,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pt-site-pack",
-      "downloads": 121,
+      "downloads": 123,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
@@ -4258,7 +4408,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=segment-shorts",
-      "downloads": 22,
+      "downloads": 24,
       "latest": "0.2.3",
       "latest_stable": "0.2.3",
       "versions": [
@@ -4891,9 +5041,74 @@
       "deprecated": null,
       "feedback_url": "https://github.com/o1xhack/movieclaw-trakt/issues/new",
       "downloads": 30,
-      "latest": "0.5.3",
-      "latest_stable": "0.5.3",
+      "latest": "0.6.1",
+      "latest_stable": "0.6.1",
       "versions": [
+        {
+          "version": "0.6.1",
+          "prerelease": false,
+          "released_at": "2026-12-28T05:00:38Z",
+          "yanked": null,
+          "notes": "- Record finished rewatches again. MovieClaw sends a completion only when a title turns from unwatched to watched, so 0.6.0 never added a rewatch to Trakt, including the first MovieClaw viewing of a title that automatic import had already marked watched. The plugin now confirms a rewatch in MovieClaw's own viewing catalog, under the member's completion rule, and adds it once. Unfinished rewatches still add nothing.\n- Check the catalog later when it is unavailable or a rewatch ends without a stop event.\n- Document every sync rule, its deduplication key and its tests in `docs/sync-rules.zh-CN.md`.\n",
+          "changelog_url": "https://github.com/movieclaw/movieclaw-plugins/releases/tag/trakt-sync-v0.6.1",
+          "source_url": "https://github.com/movieclaw/movieclaw-plugins/tree/trakt-sync-v0.6.1/plugins/trakt-sync",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/movieclaw/movieclaw-plugins/trakt-sync-v0.6.1/plugins/trakt-sync/README.md",
+            "sha256": "0672b9f7456836a60448dce6201d10c49102375d5ecd00ab792e59b37c59ffdb",
+            "size": 6995
+          },
+          "runtime": "process",
+          "sdk": "^1.0",
+          "requires": {
+            "playback.started": "^2.0",
+            "playback.progress": "^1.0",
+            "playback.stopped": "^1.1",
+            "playback.completed": "^1.1",
+            "plugin-data": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-health": "^1.0",
+            "kernel/durable-events": "^1.0",
+            "playback.marked_played": "^1.0",
+            "playback.marked_unplayed": "^1.0",
+            "library.item.favorited": "^2.0",
+            "library.files.added": "^2.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "library.items.get",
+              "playback.sync.catalog",
+              "playback.sync.import",
+              "members.show"
+            ],
+            "paths": [],
+            "network": true,
+            "callbacks": [],
+            "events": [
+              "playback.started",
+              "playback.progress",
+              "playback.stopped",
+              "playback.completed",
+              "playback.marked_played",
+              "playback.marked_unplayed",
+              "library.item.favorited"
+            ]
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "trakt-sync-0.6.1.mcplugin",
+              "url": "https://github.com/movieclaw/movieclaw-plugins/releases/download/trakt-sync-v0.6.1/trakt-sync-0.6.1.mcplugin",
+              "sha256": "fe65c923085d0b6a0b643cba8b3f321d37a136a1f04fd67cc92eab26cd4fbbf5",
+              "size": 153783
+            }
+          ]
+        },
         {
           "version": "0.5.3",
           "prerelease": false,
