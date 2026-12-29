@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-28T15:46:06Z",
+  "generated_at": "2026-12-29T01:44:47Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -1731,8 +1731,8 @@
     {
       "id": "mc-metatube-library",
       "name": "MetaTube 影音刮削墙",
-      "summary": "统一对接原生 video 库的 MetaTube 并发刮削与私密海报墙插件。",
-      "description": "基于 MovieClaw 原生 video 媒体库的 MetaTube 并发刮削与私密海报墙插件。支持本地硬盘库旧 NFO 复用与可选旁车，以及 cloud-115 网盘库通过 .movieclaw-cloud 隐藏目录实现 0 写入 115 的原生海报墙与元数据同步。",
+      "summary": "原生 video 库并发刮削与私密海报墙（Aeterna 为主、MetaTube 兜底）。",
+      "description": "基于 MovieClaw 原生 video 媒体库的并发刮削与私密海报墙插件：Aeterna 为主、MetaTube 兜底，含 Aeterna 资源搜索磁力展示。支持本地硬盘库旧 NFO 复用与可选旁车，以及 cloud-115 网盘库通过 .movieclaw-cloud 隐藏目录实现 0 写入 115 的原生海报墙与元数据同步。",
       "category": "library",
       "author": {
         "name": "zaiwuli",
