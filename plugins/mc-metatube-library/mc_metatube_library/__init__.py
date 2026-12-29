@@ -1,4 +1,4 @@
-"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.2.3).
+"""MovieClaw MetaTube 刮削入库插件入口 (`mc-metatube-library` v0.3.0).
 
 注意：入口模块挂载 FastAPI 路由，按 MovieClaw 规范不使用延迟类型注解，
 确保进程外运行时端点参数与返回值类型可直接解析。
@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from .images import PrivateImageCache
-from .kura import KuraError
+from .aeterna import AeternaError
 from .mc_adapter import MovieClawAdapter
 from .parser import safe_work_id
 from .pipeline import JOB_TYPE_SYNC, PLUGIN_ID, VERSION, MetaTubeEngine
@@ -51,23 +51,15 @@ class SettingsPatchBody(BaseModel):
     actor_mapping_url: Optional[str] = None
     genre_mapping_enabled: Optional[bool] = None
     genre_mapping_url: Optional[str] = None
-    kura_base_url: Optional[str] = None
-    kura_api_key: Optional[str] = None
-    kura_downloader: Optional[str] = None
-    kura_save_path: Optional[str] = None
-    kura_page_size: Optional[int] = Field(default=None, ge=1, le=200)
+    aeterna_base_url: Optional[str] = None
+    aeterna_api_key: Optional[str] = None
+    aeterna_page_size: Optional[int] = Field(default=None, ge=1, le=200)
 
 
-class TestKuraBody(BaseModel):
-    kura_base_url: Optional[str] = None
-    kura_api_key: Optional[str] = None
+class TestAeternaBody(BaseModel):
+    aeterna_base_url: Optional[str] = None
+    aeterna_api_key: Optional[str] = None
     timeout_seconds: Optional[float] = None
-
-
-class KuraPushBody(BaseModel):
-    article_id: Any
-    downloader: Optional[str] = None
-    save_path: Optional[str] = None
 
 
 class TestMetaTubeBody(BaseModel):
@@ -159,36 +151,56 @@ def build_router(engine: MetaTubeEngine) -> APIRouter:
         override = body.model_dump(exclude_none=True) if body is not None else None
         return await engine.test_metatube(override)
 
-    @router.get("/kura/articles", operation_id=f"plugins.{PLUGIN_ID}.kura.articles", summary="Kura 藏经阁服务端分页搜索（封面/番号/大小/磁力/in_stock）")
-    async def get_kura_articles(
-        keyword: str = "", website: str = "", section: str = "", category: str = "",
-        date_range: str = "", page: int = Query(1, ge=1),
+    @router.get("/aeterna/torrents", operation_id=f"plugins.{PLUGIN_ID}.aeterna.torrents", summary="Aeterna 资源搜索（插件内分页/筛选/排序，磁力展示）")
+    async def get_aeterna_torrents(
+        keyword: str = "",
+        site: str = "",
+        only_chinese: bool = False,
+        only_uc: bool = False,
+        only_uhd: bool = False,
+        only_free: bool = False,
+        sort: str = "seeders",
+        page: int = Query(1, ge=1),
         page_size: Optional[int] = Query(None, ge=1, le=200),
     ) -> Dict[str, Any]:
-        return await engine.search_kura(
-            keyword=keyword, website=website, section=section, category=category,
-            date_range=date_range, page=page, page_size=page_size,
+        try:
+            return await engine.search_aeterna(
+                keyword=keyword,
+                site=site,
+                only_chinese=only_chinese,
+                only_uc=only_uc,
+                only_uhd=only_uhd,
+                only_free=only_free,
+                sort=sort,
+                page=page,
+                page_size=page_size,
+            )
+        except AeternaError as exc:
+            status = exc.status_code if exc.status_code in (400, 401, 403, 404, 503) else 502
+            raise HTTPException(status, str(exc))
+
+    @router.post("/aeterna/test", operation_id=f"plugins.{PLUGIN_ID}.aeterna.test", summary="测试 Aeterna 连通性与 API Key")
+    async def post_test_aeterna(body: Optional[TestAeternaBody] = None) -> Dict[str, Any]:
+        return await engine.test_aeterna_connection(body.model_dump(exclude_none=True) if body else None)
+
+    @router.get("/aeterna/image", operation_id=f"plugins.{PLUGIN_ID}.aeterna.image", summary="代理读取 Aeterna 图片（防 SSRF，仅已配置同源）")
+    async def get_aeterna_image(src: str = Query(..., min_length=1)) -> Response:
+        try:
+            content, media_type = await engine.fetch_aeterna_image(src)
+        except AeternaError as exc:
+            status = exc.status_code if exc.status_code in (400, 401, 403, 404) else 502
+            raise HTTPException(status, str(exc))
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={"Cache-Control": "private, max-age=86400"},
         )
 
-    @router.post("/kura/push", operation_id=f"plugins.{PLUGIN_ID}.kura.push", summary="推送 Kura 条目下载（走 Kura 后端下载规则，成功即已下发）")
-    async def post_kura_push(body: KuraPushBody) -> Dict[str, Any]:
-        if body.article_id is None or str(body.article_id).strip() == "":
-            raise HTTPException(400, "缺少 article_id")
-        return await engine.push_kura_download(body.article_id)
-
-    @router.post("/kura/test", operation_id=f"plugins.{PLUGIN_ID}.kura.test", summary="测试 Kura 连通性与 API Key")
-    async def post_test_kura(body: Optional[TestKuraBody] = None) -> Dict[str, Any]:
-        return await engine.test_kura_connection(body.model_dump(exclude_none=True) if body else None)
-
-    @router.get("/kura/categories", operation_id=f"plugins.{PLUGIN_ID}.kura.categories", summary="Kura 网站/分区/分类筛选项")
-    async def get_kura_categories() -> Dict[str, Any]:
-        return await engine.get_kura_categories()
-
-    @router.get("/kura/image", operation_id=f"plugins.{PLUGIN_ID}.kura.image", summary="代理读取 Kura 海报图片（防 SSRF，直连 + X-API-Key）")
-    async def get_kura_image(src: str = Query(..., min_length=1)) -> Response:
+    @router.get("/aeterna/poster", operation_id=f"plugins.{PLUGIN_ID}.aeterna.poster", summary="按番号懒加载 Aeterna 海报（资源搜索封面）")
+    async def get_aeterna_poster(code: str = Query(..., min_length=1)) -> Response:
         try:
-            content, media_type = await engine.fetch_kura_image(src)
-        except KuraError as exc:
+            content, media_type = await engine.fetch_aeterna_poster(code)
+        except AeternaError as exc:
             status = exc.status_code if exc.status_code in (400, 401, 403, 404) else 502
             raise HTTPException(status, str(exc))
         return Response(

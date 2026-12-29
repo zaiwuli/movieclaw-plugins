@@ -12,14 +12,17 @@
    - 若纯网盘库未挂载空本地目录，插件自动识别并展示清晰引导卡片，同时优雅降级为仅写入插件侧栏私密海报墙与私有图片缓存。
 3. **本地硬盘 / 挂载库旧 NFO 复用 + 独立旁车开关**
    - 优先读取同目录既有 MDCx / JavSP `.nfo` 与本地封面；可按库独立开关 `write_nfo` 与 `write_artwork`。
-4. **全规则番号提取 + 可配置并发刮削**
+4. **全规则番号提取 + 可配置并发刮削（Aeterna 为主、MetaTube 兜底）**
    - 支持标准有码（`SSIS-001`、无横杠 `SSIS001` 自动补全）、`FC2-PPV`、`Tokyo-Hot`、`Caribbeancom`、一本道 `1pondo`、`Heyzo`、`10musume`、多碟 `CD1`/`CD2`/`Part1`、中字/无码/破解标签（`-C`/`-UC`）及严格黑名单防误识别。
+   - 配置 Aeterna（地址 + API Key）后刮削先走 Aeterna：本地库并发查询，未命中/字段不全再联网串行补全（服务端单槽位，503 按 Retry-After 重试）；仍缺字段时 MetaTube 字段合并兜底（Aeterna 优先，仅补缺失）。未配置 Aeterna 时保持原 MetaTube 刮削。
    - 内置 `asyncio.Semaphore(concurrency)` 异步并发限流（默认 3，可调 1-8）、指数退避重试与失败冷却表，接入 MovieClaw `plugin-jobs` 后台任务中心。
-5. **侧栏私密海报墙 (「应用」→「MetaTube 影音刮削墙」)**
+5. **Aeterna 资源搜索（磁力展示）**
+   - 「Aeterna 资源」页签按关键词/番号搜索磁力：插件内分页，站点/中字/无码/4K/免费筛选，做种/大小排序，封面按番号懒加载，一键复制磁力。精确番号搜不到时自动尝试去横杠变体与字母前缀过滤。
+6. **侧栏私密海报墙 (「应用」→「MetaTube 影音刮削墙」)**
    - 每页加载 48 部，滚动到底部附近自动追加。筛选和搜索覆盖整个已绑定库，点击海报加载完整详情。按 Esc 或点击空白处可收起详情。
    - /state 只返回首屏和待处理数量。/works 支持 offset、limit（1–200）、include_facets 和 compact。/works/{work_id} 返回单部完整详情。/pending、/logs、/jobs 和 /aliases 在对应页面打开时加载。
    - 透明毛玻璃风格 + 独立高对比亮蓝 `--accent: #3b82f6`、零 `<dialog>` 弹窗、零 `position: fixed`；支持一键封面模糊遮罩、演员/厂牌/系列/中字/无码筛选、女优别名归一、单条裁切切换与重刮、直跳 MovieClaw 原生播放器。
-6. **`PLUGIN_DATA` 全分键存储**
+7. **`PLUGIN_DATA` 全分键存储**
    - 按作用域与条目/作品独立分键（单键严格控制在 48KB 以内），彻底规避 MovieClaw `plugin_data.py` 64KB 单键上限；二进制封面存于 `PLUGIN_FILES` 私有目录。
 
 ## 重要配置提示

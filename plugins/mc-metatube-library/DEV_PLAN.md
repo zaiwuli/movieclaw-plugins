@@ -245,22 +245,23 @@ G:\Cindy项目\MovieClaw\mc-metatube-library\
 
 ---
 
-## 9. Kura 资料库对接（v0.2.0 · 2026-12-22 定稿，KuraBOT 实测确认）
+## 9. Aeterna 对接（v0.3.0 · 2026-12-29，替代原藏经阁对接）
 
-> 目标：插件新增独立页签「Kura 资料库」，从 Kura 藏经阁（后端 PostgreSQL `article` 表）选片，一键推送下载。Kura 后端跑本机 Windows `0.0.0.0:8001`，局域网 `<Kura-IP>:8001`（插件在 WSL2/NAS Docker 内必须用局域网 IP，禁用 `127.0.0.1`）。
+> 目标：刮削以 Aeterna 为主、MetaTube 兜底；资源搜索换 Aeterna 磁力展示。Aeterna 后端在 NAS 局域网（如 `http://192.168.31.2:7788`，插件内禁用 `127.0.0.1`），鉴权 Header `X-API-Key`，插件直连 `trust_env=False` 避开代理 502。
 
 ### 9.1 接口契约（已实测）
 
 | 用途 | 接口 | 说明 |
 | :--- | :--- | :--- |
-| 读列表 | `POST /api/v1/articles/search` | body `ArticleQuery`（`website`/`keyword`/`section`/`category`/`date_range`/`page`/`page_size`）；items 为 Article 全字段 + 动态 `in_stock`（有 download_log）、`in_library`、`img_list`；`magnet` 为 ARRAY，数量 = `len(magnet)` |
-| 推送下载 | `GET /api/v1/articles/download/manul?article_id=<id>&downloader=<Downloader>&save_path=<模板>` | 默认 `downloader=clouddrive`（CD2）、`save_path='{section}/{category}'`；后端 `convert_save_path` 自动展开 `{section}/{category}/{publish_date}/{current_date}`，插件不展开 |
-| 鉴权 | Header `X-API-Key` | 在 Kura 后台创建 API Key 后填入设置即可（`secret=True` 加密存）；插件请求必须直连/把 Kura IP 加进 `NO_PROXY`，避免走 `HTTP_PROXY` 导致 502 |
+| 刮削（本地） | `GET /api/v1/scrape/{番号}?online=false` | 只查本地库、可并发；404 未命中；返回标题/中文标题、简介、演员+头像、poster/fanart/thumb/stills、发行日期、时长、片商/发行商/系列/类型/评分，本地档部分字段可空 |
+| 刮削（联网） | `GET /api/v1/scrape/{番号}` | 联网补全为服务端单槽位，忙时 503 + `Retry-After`，插件串行锁 + 重试 |
+| 资源搜索 | `GET /api/v1/articles/torrents?keyword=` | 无分页参数一次全量返回（id/title/size_mb/seeders/site/chinese/uc/uhd/free/download_url=磁力）；精确番号带横杠可能 0 结果，插件做变体/前缀回退过滤 |
+| 图片 | 刮削返回的图片代理 URL | 下载不带 Key；插件仅允许已配置 Aeterna 同源地址，防 SSRF |
 
 ### 9.2 插件侧设计
 
-- **新模块 `kura.py`**：异步客户端（`search_articles` / `push_download` / `test_connection`），`httpx` + `trust_env=False` 直连；超时/重试沿用全局设置风格；`network = true` 已声明，无需新增权限。
-- **设置扩展**（`settings_v1`）：`kura_base_url`（默认留空，示例 `http://<Kura-IP>:8001`）、`kura_api_key`（加密）、`kura_downloader`（默认 `clouddrive`）、`kura_save_path`（默认 `{section}/{category}`）、`kura_page_size`（默认 48）。
-- **新页签「Kura 资料库」**（第 6 个 tab，置于海报墙之后）：服务端分页列表（封面 `img_list` 首图、标题、番号 `match_number`、网站 `website`、分区/分类、大小 `size` MiB、磁力数、发布日期、`in_stock` 已下载徽标）；关键词搜索 + 网站/分区/分类筛选（`GET /api/v1/articles/categories`）；每条「推送下载」按钮，推送成功即本地标记已下发（不二次确认、重复点重复下发，符合 Kura 无进度/无任务 ID 的现状）；无 `<dialog>` / `position: fixed`，沿用毛玻璃 + 亮蓝 `--accent`。
-- **不做**：不轮询进度（Kura 只有「已下发」）、不改 Kura 规则、不新增 `download/link` 接口（手动磁力场景后续再议）。
-- **验收**：`pytest` 补 `test_kura.py`（search 参数拼装、manul URL 拼装、直连不走代理、in_stock 映射）；本机 WSL2 MovieClaw 0.53.0 真机实测：设置填 Key → 搜索出藏经阁条目 → 推送 CD2 成功且 Kura `download_log` 出现记录；打包 `v0.2.0`，`cd2-115-sub` 不动。
+- **新模块 `aeterna.py`**：异步客户端（`scrape` / `search_torrents` / `test_connection` / `fetch_image`）+ `normalize_aeterna_movie` 映射到标准作品结构 + 字段合并兜底 `merge_work_fields`；`network = true` 已声明，无需新增权限，不做推送下载。
+- **设置扩展**（`settings_v1`）：`aeterna_base_url`（默认 `http://192.168.31.2:7788`）、`aeterna_api_key`（加密、前端脱敏）、`aeterna_page_size`（默认 48，插件内分页）；旧版本残留设置字段被忽略不报错。
+- **刮削流水线**：配置 Aeterna 时先本地并发档，未命中/关键字段缺失再联网串行补全，仍缺字段 MetaTube 字段合并兜底（Aeterna 优先、仅补缺失，provider 保持 aeterna）；Aeterna 命中而 MetaTube 兜底失败时保留 Aeterna 结果。未配置 Aeterna 时保持原 MetaTube 行为；人工选定 MetaTube 候选时尊重人工选择。
+- **新页签「Aeterna 资源」**：关键词搜索、插件内分页、站点/中字/无码/4K/免费筛选、做种/大小排序、封面按番号懒加载（失败占位降级）、一键复制磁力；零 `<dialog>` / `position: fixed`，沿用毛玻璃 + 亮蓝 `--accent`。
+- **验收**：`pytest` 补 `test_aeterna.py`（归一化、搜索变体/分页筛选、在线串行与 busy 重试、字段合并兜底、未配置保持 MetaTube、UI 红线），全 mock 不依赖真实 NAS。

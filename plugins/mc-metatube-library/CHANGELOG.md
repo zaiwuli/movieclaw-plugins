@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0 (2026-12-29)
+
+- **刮削主源切换为 Aeterna，MetaTube 兜底**：
+  - 新增 `aeterna.py` 客户端（`X-API-Key` 鉴权、`trust_env=False` 直连）：刮削先走本地库并发档（`online=false`），未命中/关键字段缺失再联网串行补全（服务端单槽位，503 按 `Retry-After` 重试）；仍缺字段时 MetaTube 字段合并兜底（Aeterna 优先、仅补缺失，中文演员名/头像与图片代理保留）。未配置 Aeterna 时保持原 MetaTube 刮削；人工选定 MetaTube 候选时尊重人工选择。
+  - 海报/fanart 走 Aeterna 图片代理同源下载并复用现有 Pillow 裁切；图片下载白名单放行已配置的 Aeterna 主机（含内网 IP），其余内网地址仍拦截防 SSRF。
+- **资源搜索换 Aeterna 磁力展示**：移除原藏经阁客户端、路由、设置与页签；新增「Aeterna 资源」页签（`GET /aeterna/torrents` 插件内分页、站点/中字/无码/4K/免费筛选、做种/大小排序、封面按番号懒加载、一键复制磁力；精确番号搜不到时自动变体/前缀回退过滤）。不做推送下载，manifest 权限不变。
+- **设置变更**：新增 `aeterna_base_url`（默认 `http://192.168.31.2:7788`）、`aeterna_api_key`（加密保存、前端脱敏）、`aeterna_page_size`（默认 48）；旧版本残留设置字段被忽略不报错。
+
 ## v0.2.3 (2026-12-23)
 
 - **修复 Kura 资料库海报无法显示的问题**：

@@ -54,8 +54,9 @@ def is_url_allowed(
     *,
     whitelist: Iterable[str] = DEFAULT_IMAGE_WHITELIST,
     metatube_base_url: str = "",
+    allowed_base_urls: Iterable[str] = (),
 ) -> bool:
-    """校验图片 URL 是否在白名单或与已配置的 MetaTube 同源，防 SSRF。"""
+    """校验图片 URL 是否在白名单或与已配置的 MetaTube/Aeterna 同源，防 SSRF。"""
     parsed = urlparse((url or "").strip())
     if parsed.scheme not in ("http", "https"):
         return False
@@ -63,9 +64,11 @@ def is_url_allowed(
     if not host:
         return False
 
-    # 允许用户显式配置的 MetaTube Server 同源地址（含内网/本地测试服务）
-    if metatube_base_url:
-        mt_parsed = urlparse(metatube_base_url.strip())
+    # 允许用户显式配置的 MetaTube/Aeterna 同源地址（含内网/本地测试服务）
+    for base_url in (metatube_base_url, *allowed_base_urls):
+        if not base_url:
+            continue
+        mt_parsed = urlparse(str(base_url).strip())
         mt_host = (mt_parsed.hostname or "").strip().lower()
         if mt_host and host == mt_host and (parsed.port or (443 if parsed.scheme == "https" else 80)) == (
             mt_parsed.port or (443 if mt_parsed.scheme == "https" else 80)
@@ -91,12 +94,13 @@ async def download_image_bytes(
     *,
     whitelist: Iterable[str] = DEFAULT_IMAGE_WHITELIST,
     metatube_base_url: str = "",
+    allowed_base_urls: Iterable[str] = (),
     token: str = "",
     proxy: str = "",
     timeout: float = 15.0,
     http_client: Optional[httpx.AsyncClient] = None,
 ) -> Optional[bytes]:
-    if not is_url_allowed(url, whitelist=whitelist, metatube_base_url=metatube_base_url):
+    if not is_url_allowed(url, whitelist=whitelist, metatube_base_url=metatube_base_url, allowed_base_urls=allowed_base_urls):
         return None
     headers = {"User-Agent": "MovieClaw-MetaTube-Library/0.1.13"}
     if token and metatube_base_url:

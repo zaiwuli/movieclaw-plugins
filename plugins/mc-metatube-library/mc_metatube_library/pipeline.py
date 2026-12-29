@@ -4,7 +4,8 @@
 - 媒体库绑定、三态模式识别与健康诊断（local / cloud_hidden_sidecar / cloud_no_root）
 - 清单增量同步与失联保护（空列表/接口异常熔断 + missing_streak >= 3）
 - 番号清洗解析（标准有码/FC2/无码/分卷/标签/黑名单）
-- 本地旧 NFO 复用（MDCx/JavSP）与 asyncio.Semaphore 可配置并发 MetaTube 刮削（1-8，默认 3）
+- 本地旧 NFO 复用（MDCx/JavSP）与 asyncio.Semaphore 可配置并发刮削（1-8，默认 3）：
+  Aeterna 为主（本地并发 -> 联网单槽串行补全），MetaTube 字段合并兜底
 - 图片缓存（MetaTube 图代理 + 白名单防 SSRF + Pillow 2:3 裁切）
 - 旁车写出（本地同目录 / .movieclaw-cloud 隐藏目录）与 MovieClaw 原生 `library.items.refresh-metadata`
 - 单条重匹配 / 手动指定番号 / 候选选定 / 失败重试 / 字段锁定 / 差距检查
@@ -23,12 +24,15 @@ import httpx
 from pydantic import BaseModel, Field
 
 from .gfriends import DEFAULT_GFRIENDS_BASE_URL, GfriendsClient, normalize_base_url
-from .kura import (
-    DEFAULT_KURA_BASE_URL,
-    DEFAULT_KURA_DOWNLOADER,
-    DEFAULT_KURA_PAGE_SIZE,
-    DEFAULT_KURA_SAVE_PATH,
-    KuraClient,
+from .aeterna import (
+    DEFAULT_AETERNA_BASE_URL,
+    DEFAULT_AETERNA_PAGE_SIZE,
+    AeternaClient,
+    AeternaError,
+    filter_sort_torrents,
+    merge_work_fields,
+    missing_key_fields,
+    normalize_aeterna_movie,
 )
 from .mappings import (
     DEFAULT_ACTOR_MAPPING_URL,
@@ -60,7 +64,7 @@ from .parser import extract_code, normalize_manual_code, safe_work_id
 from .storage import SplitKeyStorage
 
 PLUGIN_ID = "mc-metatube-library"
-VERSION = "0.2.3"
+VERSION = "0.3.0"
 JOB_TYPE_SYNC = f"{PLUGIN_ID}:sync"
 OVERVIEW_TTL_SECONDS = 60.0
 MISSING_STREAK_THRESHOLD = 3
@@ -81,6 +85,8 @@ DEFAULT_ACTOR_ALIASES: Dict[str, str] = {
 
 
 class PluginSettings(BaseModel):
+    # 旧版本 settings_v1 残留字段直接忽略，不报错
+    model_config = {"extra": "ignore"}
     metatube_url: str = Field(default="", description="MetaTube Server 地址，如 http://127.0.0.1:8080")
     metatube_token: str = Field(default="", description="MetaTube Bearer Token（加密保存）")
     concurrency: int = Field(default=3, ge=1, le=8, description="并发刮削数（1~8，默认 3）")
@@ -103,14 +109,12 @@ class PluginSettings(BaseModel):
         default=DEFAULT_GFRIENDS_BASE_URL,
         description="Gfriends Filetree.json 与头像仓库镜像基地址",
     )
-    kura_base_url: str = Field(
-        default=DEFAULT_KURA_BASE_URL,
-        description="Kura 藏经阁后端地址（WSL2/NAS 内用局域网 IP，禁用 127.0.0.1）",
+    aeterna_base_url: str = Field(
+        default=DEFAULT_AETERNA_BASE_URL,
+        description="Aeterna 后端地址（NAS 内用局域网 IP，禁用 127.0.0.1）",
     )
-    kura_api_key: str = Field(default="", description="Kura API Key（X-API-Key，加密保存）")
-    kura_downloader: str = Field(default=DEFAULT_KURA_DOWNLOADER, description="Kura 推送下载器（默认 clouddrive / CD2）")
-    kura_save_path: str = Field(default=DEFAULT_KURA_SAVE_PATH, description="Kura 保存路径模板（后端展开 {section}/{category} 等）")
-    kura_page_size: int = Field(default=DEFAULT_KURA_PAGE_SIZE, ge=1, le=200, description="Kura 资料库每页条数")
+    aeterna_api_key: str = Field(default="", description="Aeterna API Key（X-API-Key，加密保存）")
+    aeterna_page_size: int = Field(default=DEFAULT_AETERNA_PAGE_SIZE, ge=1, le=200, description="Aeterna 资源搜索每页条数（插件内分页）")
     metatube_avatar_fallback: bool = Field(
         default=False,
         description="Gfriends 未命中时允许回退 MetaTube 检索演员头像（默认关闭以提速）",
@@ -208,6 +212,8 @@ def _merge_work_with_locks(
         "actors",
         "cover_url",
         "thumb_url",
+        "poster_url",
+        "fanart_url",
         "preview_images",
     )
     for k in merge_fields:
@@ -268,6 +274,9 @@ class MetaTubeEngine:
         self._debounce_counts: Dict[int, int] = {}
         self._avatar_sync_task: Optional[asyncio.Task[Any]] = None
         self._avatar_sync_status: Dict[str, Any] = self._blank_avatar_sync_status()
+        # Aeterna 联网刮削单槽串行锁 + 资源封面懒加载内存缓存（code -> (bytes, media_type, ts)）
+        self._aeterna_online_lock = asyncio.Lock()
+        self._aeterna_poster_cache: Dict[str, Tuple[bytes, str, float]] = {}
 
     @staticmethod
     def _blank_avatar_sync_status() -> Dict[str, Any]:
@@ -371,88 +380,114 @@ class MetaTubeEngine:
             self._sync_locks[mc_library_id] = lock
         return lock
 
-    # ---- Kura 资料库（藏经阁选片推送） ----
-    def _make_kura_client(self, cfg: PluginSettings) -> KuraClient:
-        # Kura 固定直连自建客户端（trust_env=False），不复用宿主 transport、不走全局代理
-        return KuraClient(
-            cfg.kura_base_url,
-            api_key=cfg.kura_api_key,
-            timeout=cfg.timeout_seconds,
+    # ---- Aeterna（刮削主源 + 资源搜索磁力展示） ----
+    def _make_aeterna_client(self, cfg: PluginSettings) -> AeternaClient:
+        # Aeterna 固定直连自建客户端（trust_env=False），不复用宿主 transport、不走全局代理
+        return AeternaClient(
+            cfg.aeterna_base_url,
+            api_key=cfg.aeterna_api_key,
+            timeout=max(cfg.timeout_seconds, 30.0),
             max_retries=max(0, min(int(cfg.max_retries), 2)),
         )
 
-    async def _kura_cfg(self, override: Optional[Dict[str, Any]] = None) -> PluginSettings:
+    def _aeterna_configured(self, cfg: PluginSettings) -> bool:
+        return bool(str(cfg.aeterna_base_url or "").strip() and str(cfg.aeterna_api_key or "").strip())
+
+    async def _aeterna_cfg(self, override: Optional[Dict[str, Any]] = None) -> PluginSettings:
         cfg = await self.get_settings()
         if override:
             data = cfg.model_dump()
             for k, v in override.items():
-                if v is not None and not (k == "kura_api_key" and str(v).strip() == "***"):
+                if v is not None and not (k == "aeterna_api_key" and str(v).strip() == "***"):
                     data[k] = v
             cfg = PluginSettings(**data)
         return cfg
 
-    async def search_kura(
+    async def search_aeterna(
         self,
         *,
-        website: str = "",
         keyword: str = "",
-        section: str = "",
-        category: str = "",
-        date_range: str = "",
+        site: str = "",
+        only_chinese: bool = False,
+        only_uc: bool = False,
+        only_uhd: bool = False,
+        only_free: bool = False,
+        sort: str = "seeders",
         page: int = 1,
         page_size: Optional[int] = None,
     ) -> Dict[str, Any]:
         cfg = await self.get_settings()
-        client = self._make_kura_client(cfg)
+        client = self._make_aeterna_client(cfg)
         try:
-            result = await client.search_articles(
-                website=website, keyword=keyword, section=section, category=category,
-                date_range=date_range, page=page,
-                page_size=page_size if page_size else cfg.kura_page_size,
-                pushed_ids=getattr(self, "_kura_pushed", set()),
-            )
+            all_items = await client.search_torrents(keyword)
         finally:
             await client.aclose()
-        result["has_more"] = result["page"] * result["page_size"] < result["total"]
-        return result
+        sites = sorted({str(it.get("site") or "") for it in all_items if it.get("site")})
+        filtered = filter_sort_torrents(
+            all_items,
+            site=site,
+            only_chinese=only_chinese,
+            only_uc=only_uc,
+            only_uhd=only_uhd,
+            only_free=only_free,
+            sort=sort,
+        )
+        size = max(1, min(int(page_size or cfg.aeterna_page_size or DEFAULT_AETERNA_PAGE_SIZE), 200))
+        page_no = max(1, int(page or 1))
+        total = len(filtered)
+        start_idx = (page_no - 1) * size
+        items = filtered[start_idx : start_idx + size]
+        return {
+            "items": items,
+            "total": total,
+            "page": page_no,
+            "page_size": size,
+            "has_more": page_no * size < total,
+            "sites": sites,
+        }
 
-    async def push_kura_download(self, article_id: Any) -> Dict[str, Any]:
-        cfg = await self.get_settings()
-        client = self._make_kura_client(cfg)
-        try:
-            result = await client.push_download(article_id)
-        finally:
-            await client.aclose()
-        if not hasattr(self, "_kura_pushed"):
-            self._kura_pushed = set()
-        self._kura_pushed.add(str(article_id))
-        result["pushed"] = True
-        await self.storage.append_log("info", f"已推送 Kura 条目 #{article_id} 下载（走 Kura 后端下载规则）")
-        return result
-
-    async def test_kura_connection(self, override: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        cfg = await self._kura_cfg(override)
-        client = self._make_kura_client(cfg)
+    async def test_aeterna_connection(self, override: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        cfg = await self._aeterna_cfg(override)
+        client = self._make_aeterna_client(cfg)
         try:
             return await client.test_connection()
         finally:
             await client.aclose()
 
-    async def get_kura_categories(self) -> Dict[str, Any]:
+    async def fetch_aeterna_image(self, src: str) -> Tuple[bytes, str]:
         cfg = await self.get_settings()
-        client = self._make_kura_client(cfg)
-        try:
-            return await client.categories()
-        finally:
-            await client.aclose()
-
-    async def fetch_kura_image(self, src: str) -> Tuple[bytes, str]:
-        cfg = await self.get_settings()
-        client = self._make_kura_client(cfg)
+        client = self._make_aeterna_client(cfg)
         try:
             return await client.fetch_image(src)
         finally:
             await client.aclose()
+
+    async def fetch_aeterna_poster(self, code: str) -> Tuple[bytes, str]:
+        """资源搜索封面懒加载：按番号本地刮削取 poster，内存缓存 1 小时，失败抛 AeternaError 供前端占位降级。"""
+        norm = str(code or "").strip().upper()
+        if not norm:
+            raise AeternaError("缺少番号", status_code=400, error_kind="invalid")
+        now = time.monotonic()
+        cached = self._aeterna_poster_cache.get(norm)
+        if cached and now - cached[2] < 3600:
+            return cached[0], cached[1]
+        cfg = await self.get_settings()
+        client = self._make_aeterna_client(cfg)
+        try:
+            raw = await client.scrape(norm, online=False)
+            if not raw:
+                raise AeternaError("Aeterna 未找到该番号封面", status_code=404, error_kind="not_found")
+            work = normalize_aeterna_movie(raw, fallback_code=norm)
+            poster_url = str(work.get("poster_url") or work.get("thumb_url") or "")
+            if not poster_url:
+                raise AeternaError("Aeterna 该番号无海报", status_code=404, error_kind="not_found")
+            content, media_type = await client.fetch_image(poster_url)
+        finally:
+            await client.aclose()
+        if len(self._aeterna_poster_cache) >= 200:
+            self._aeterna_poster_cache.clear()
+        self._aeterna_poster_cache[norm] = (content, media_type, now)
+        return content, media_type
 
     # ---- Settings & Aliases ----
     async def get_settings(self) -> PluginSettings:
@@ -466,8 +501,8 @@ class MetaTubeEngine:
         data = cfg.model_dump()
         data["has_token"] = bool(cfg.metatube_token)
         data["metatube_token"] = "***" if cfg.metatube_token else ""
-        data["has_kura_key"] = bool(cfg.kura_api_key)
-        data["kura_api_key"] = "***" if cfg.kura_api_key else ""
+        data["has_aeterna_key"] = bool(cfg.aeterna_api_key)
+        data["aeterna_api_key"] = "***" if cfg.aeterna_api_key else ""
         if cfg.proxy and "@" in cfg.proxy:
             data["proxy_masked"] = True
         else:
@@ -480,7 +515,7 @@ class MetaTubeEngine:
         for k, v in patch.items():
             if v is None:
                 continue
-            if k in ("metatube_token", "kura_api_key") and str(v).strip() == "***":
+            if k in ("metatube_token", "aeterna_api_key") and str(v).strip() == "***":
                 continue
             merged[k] = v
         merged["mapping_lang"] = normalize_mapping_lang(str(merged.get("mapping_lang") or "zh_cn"))
@@ -815,8 +850,37 @@ class MetaTubeEngine:
         if local_poster_bytes:
             poster_bytes = crop_poster_jpeg(local_poster_bytes, crop_mode="none")
 
+        # 2a. Aeterna 图片代理直下（poster/fanart URL 同源放行，复用 Pillow 裁切）
+        if provider == "aeterna" and self._aeterna_configured(cfg):
+            ae_client = self._make_aeterna_client(cfg)
+            try:
+                if fanart_bytes is None:
+                    fanart_src = str(work.get("fanart_url") or cover_url or "")
+                    if fanart_src:
+                        try:
+                            raw_bg, _mt = await ae_client.fetch_image(fanart_src)
+                            fanart_bytes = normalize_fanart_jpeg(raw_bg)
+                        except AeternaError:
+                            pass
+                if poster_bytes is None:
+                    poster_src = str(work.get("poster_url") or thumb_url or "")
+                    if poster_src:
+                        try:
+                            raw_poster, _mt = await ae_client.fetch_image(poster_src)
+                            poster_bytes = crop_poster_jpeg(raw_poster, crop_mode=crop_mode)
+                        except AeternaError:
+                            pass
+            finally:
+                await ae_client.aclose()
+
         # 2. MetaTube 服务端代理拉图（支持裁切与水印参数）
-        if mt_client is not None and cfg.use_metatube_image_proxy and provider and provider_id:
+        if (
+            provider != "aeterna"
+            and mt_client is not None
+            and cfg.use_metatube_image_proxy
+            and provider
+            and provider_id
+        ):
             if fanart_bytes is None:
                 raw_bg = await mt_client.fetch_backdrop_image(provider, provider_id, url=cover_url)
                 if raw_bg:
@@ -840,6 +904,7 @@ class MetaTubeEngine:
                 cover_url,
                 whitelist=cfg.image_whitelist,
                 metatube_base_url=cfg.metatube_url,
+                allowed_base_urls=(cfg.aeterna_base_url,),
                 token=cfg.metatube_token,
                 proxy=cfg.proxy,
                 timeout=cfg.timeout_seconds,
@@ -855,6 +920,7 @@ class MetaTubeEngine:
                     thumb_url,
                     whitelist=cfg.image_whitelist,
                     metatube_base_url=cfg.metatube_url,
+                    allowed_base_urls=(cfg.aeterna_base_url,),
                     token=cfg.metatube_token,
                     proxy=cfg.proxy,
                     timeout=cfg.timeout_seconds,
@@ -943,6 +1009,7 @@ class MetaTubeEngine:
                         resolved_url,
                         whitelist=whitelist,
                         metatube_base_url=settings.metatube_url,
+                        allowed_base_urls=(settings.aeterna_base_url,),
                         token=settings.metatube_token,
                         proxy=settings.proxy,
                         timeout=settings.timeout_seconds,
@@ -1159,6 +1226,7 @@ class MetaTubeEngine:
                     url,
                     whitelist=whitelist,
                     metatube_base_url=cfg.metatube_url,
+                    allowed_base_urls=(cfg.aeterna_base_url,),
                     token=cfg.metatube_token,
                     proxy=cfg.proxy,
                     timeout=cfg.timeout_seconds,
@@ -2242,6 +2310,96 @@ class MetaTubeEngine:
 
         return {"item": rec, "work": work, "sidecar_written": True, "refreshed": refreshed}
 
+    async def _fetch_metatube_normalized(
+        self,
+        norm_code: str,
+        cfg: PluginSettings,
+        mt_client: MetaTubeClient,
+        *,
+        explicit_provider: Optional[str] = None,
+        explicit_movie_id: Optional[str] = None,
+    ) -> Tuple[str, Optional[Dict[str, Any]], List[Dict[str, Any]], str, str]:
+        """MetaTube 搜索+详情归一化。返回 (kind, normalized, candidates, error_message, error_kind)。
+
+        kind: ready / not_found / ambiguous / failed
+        """
+        provider = explicit_provider or ""
+        movie_id = explicit_movie_id or ""
+        try:
+            if not (provider and movie_id):
+                candidates = await mt_client.search_movies(norm_code, fallback=cfg.fallback_search)
+                if not candidates:
+                    return ("not_found", None, [], f"MetaTube 未找到番号 {norm_code}", "not_found")
+                exact = [c for c in candidates if _code_matches_exact(norm_code, c)]
+                if len(exact) >= 1:
+                    chosen = exact[0]
+                elif len(candidates) == 1:
+                    chosen = candidates[0]
+                else:
+                    return (
+                        "ambiguous",
+                        None,
+                        candidates[:10],
+                        f"番号 {norm_code} 命中 {len(candidates)} 个候选，请人工确认",
+                        "multiple_candidates",
+                    )
+                provider = str(chosen.get("provider") or "").strip()
+                movie_id = str(chosen.get("id") or chosen.get("number") or "").strip()
+            raw_movie = await mt_client.get_movie(provider, movie_id, lazy=True)
+            if not raw_movie:
+                raise MetaTubeError(
+                    f"MetaTube 详情接口未返回数据 ({provider}/{movie_id})",
+                    error_kind="empty_detail",
+                )
+            return ("ready", normalize_metatube_movie(raw_movie, fallback_code=norm_code), [], "", "")
+        except MetaTubeError as exc:
+            return ("failed", None, [], str(exc), exc.error_kind)
+
+    async def _scrape_aeterna_normalized(
+        self, norm_code: str, cfg: PluginSettings
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        """Aeterna 刮削：先本地并发档，未命中/字段不全再联网串行补全。
+
+        返回 (normalized or None, error_message)。联网单槽用引擎级锁串行化，
+        503 busy 按 Retry-After 重试最多 3 次。
+        """
+        client = self._make_aeterna_client(cfg)
+        local_norm: Optional[Dict[str, Any]] = None
+        try:
+            try:
+                raw_local = await client.scrape(norm_code, online=False)
+            except AeternaError as exc:
+                return None, str(exc)
+            if raw_local:
+                local_norm = normalize_aeterna_movie(raw_local, fallback_code=norm_code)
+                if not missing_key_fields(local_norm):
+                    return local_norm, ""
+            # 未命中或字段不全 -> 联网补全（串行 + busy 重试）
+            online_norm: Optional[Dict[str, Any]] = None
+            online_error = ""
+            async with self._aeterna_online_lock:
+                for attempt in range(3):
+                    try:
+                        raw_online = await client.scrape(norm_code, online=True)
+                        if raw_online:
+                            online_norm = normalize_aeterna_movie(raw_online, fallback_code=norm_code)
+                        break
+                    except AeternaError as exc:
+                        online_error = str(exc)
+                        if exc.error_kind == "busy" and attempt < 2:
+                            await asyncio.sleep(exc.retry_after if exc.retry_after else (2.0 * (attempt + 1)))
+                            continue
+                        break
+            if online_norm is not None:
+                if local_norm is not None:
+                    return merge_work_fields(online_norm, local_norm), ""
+                return online_norm, ""
+            if local_norm is not None:
+                return local_norm, online_error
+            return None, online_error or f"Aeterna 未找到番号 {norm_code}"
+        finally:
+            await client.aclose()
+
     async def _scrape_record_with_metatube(
         self,
         mc_library_id: int,
@@ -2257,6 +2415,13 @@ class MetaTubeEngine:
         trigger_refresh: bool = True,
         persist_item: bool = True,
     ) -> Dict[str, Any]:
+        """刮削单条：Aeterna 为主、MetaTube 字段合并兜底；未配置 Aeterna 时保持原 MetaTube 行为。
+
+        兜底策略选字段合并而非整条替换：Aeterna 本地档常缺中文标题/简介/类型，
+        整条替换会丢掉 Aeterna 的中文演员名/头像与图片代理；字段合并以 Aeterna 为主、
+        仅补缺失字段，provider 保持 aeterna 以便图片走 Aeterna 同源下载。
+        Aeterna 已命中但 MetaTube 兜底未命中/多候选/报错时，保留 Aeterna 结果不判失败。
+        """
         norm_code = str(rec.get("norm_code") or "").upper()
         iid = int(rec["mc_item_id"])
         work_id = safe_work_id(norm_code)
@@ -2276,7 +2441,11 @@ class MetaTubeEngine:
             # 同批次分卷 CD1/CD2 复用刚刮好的作品
             if not force and not explicit_provider:
                 existing_work = await self.storage.get_work(work_id)
-                if existing_work and existing_work.get("meta_source") == "metatube":
+                if existing_work and existing_work.get("meta_source") in (
+                    "metatube",
+                    "aeterna",
+                    "aeterna+metatube",
+                ):
                     sw = await self._write_sidecars_and_refresh(
                         mc_library_id,
                         rec,
@@ -2298,139 +2467,123 @@ class MetaTubeEngine:
                         "refreshed": sw["refreshed"],
                     }
 
-            try:
-                provider = explicit_provider or ""
-                movie_id = explicit_movie_id or ""
+            normalized: Optional[Dict[str, Any]] = None
+            meta_source = "metatube"
+            aeterna_error = ""
 
-                if not (provider and movie_id):
-                    candidates = await mt_client.search_movies(
-                        norm_code, fallback=cfg.fallback_search
-                    )
-                    if not candidates:
-                        now = int(time.time())
-                        await self.storage.save_attempt(
-                            norm_code,
-                            {
-                                "norm_code": norm_code,
-                                "status": "failed",
-                                "error_kind": "not_found",
-                                "error_message": f"MetaTube 未找到番号 {norm_code}",
-                                "candidates": [],
-                                "attempted_at": now,
-                                "next_retry_at": now + COOLDOWN_SECONDS_NOT_FOUND,
-                            },
-                        )
-                        rec["status"] = "failed"
-                        rec["last_error"] = f"MetaTube 未找到番号 {norm_code}"
-                        if persist_item:
-                            await self.storage.save_item(mc_library_id, iid, rec)
-                        return {"kind": "failed"}
+            # 1. Aeterna 主源（显式选定 MetaTube 候选时跳过，尊重人工选择）
+            if not explicit_provider and self._aeterna_configured(cfg):
+                normalized, aeterna_error = await self._scrape_aeterna_normalized(norm_code, cfg)
+                if normalized is not None:
+                    meta_source = "aeterna"
 
-                    exact = [c for c in candidates if _code_matches_exact(norm_code, c)]
-                    if len(exact) >= 1:
-                        chosen = exact[0]
-                    elif len(candidates) == 1:
-                        chosen = candidates[0]
-                    else:
-                        now = int(time.time())
-                        await self.storage.save_attempt(
-                            norm_code,
-                            {
-                                "norm_code": norm_code,
-                                "status": "ambiguous",
-                                "error_kind": "multiple_candidates",
-                                "error_message": f"番号 {norm_code} 命中 {len(candidates)} 个候选，请人工确认",
-                                "candidates": candidates[:10],
-                                "attempted_at": now,
-                                "next_retry_at": now + COOLDOWN_SECONDS_NOT_FOUND,
-                            },
-                        )
-                        rec["status"] = "ambiguous"
-                        rec["last_error"] = f"命中 {len(candidates)} 个候选，请在待处理队列选定"
-                        if persist_item:
-                            await self.storage.save_item(mc_library_id, iid, rec)
-                        return {"kind": "ambiguous"}
-
-                    provider = str(chosen.get("provider") or "").strip()
-                    movie_id = str(chosen.get("id") or chosen.get("number") or "").strip()
-
-                raw_movie = await mt_client.get_movie(provider, movie_id, lazy=True)
-                if not raw_movie:
-                    raise MetaTubeError(
-                        f"MetaTube 详情接口未返回数据 ({provider}/{movie_id})",
-                        error_kind="empty_detail",
-                    )
-
-                normalized = normalize_metatube_movie(raw_movie, fallback_code=norm_code)
-                existing_work = await self.storage.get_work(work_id)
-                work = _merge_work_with_locks(
-                    existing_work,
-                    normalized,
-                    meta_source="metatube",
-                    crop_mode=cfg.image_crop_mode,
-                )
-                work["work_id"] = work_id
-
-                poster_b, fanart_b, ver = await self._fetch_and_cache_images(
-                    work_id,
-                    work,
+            # 2. MetaTube：未配置/未命中 Aeterna 时整条刮削；Aeterna 字段不全时字段合并兜底
+            need_metatube = explicit_provider or normalized is None or bool(missing_key_fields(normalized))
+            if need_metatube:
+                kind, mt_norm, candidates, err_msg, err_kind = await self._fetch_metatube_normalized(
+                    norm_code,
                     cfg,
                     mt_client,
-                    bump_version=force and existing_work is not None,
+                    explicit_provider=explicit_provider,
+                    explicit_movie_id=explicit_movie_id,
                 )
-                work["image_version"] = ver
-                work["has_poster"] = bool(poster_b) or await self.image_cache.exists(safe_work_id(work_id), "poster", ver)
-                work["has_fanart"] = bool(fanart_b) or await self.image_cache.exists(safe_work_id(work_id), "fanart", ver)
-                await self._ensure_work_actor_avatars(work, cfg, mt_client)
-                await self.storage.save_work(work_id, work)
-                await self.storage.delete_attempt(norm_code)
+                if kind == "ready" and mt_norm is not None:
+                    if normalized is not None and not explicit_provider:
+                        normalized = merge_work_fields(normalized, mt_norm)
+                        meta_source = "aeterna+metatube"
+                    else:
+                        normalized = mt_norm
+                        meta_source = "metatube"
+                elif normalized is None:
+                    # 两边都没拿到：按 MetaTube 结果落失败/多候选（附 Aeterna 错误信息）
+                    now = int(time.time())
+                    if kind == "ambiguous":
+                        status = "ambiguous"
+                        cooldown = COOLDOWN_SECONDS_NOT_FOUND
+                        message = err_msg
+                        rec_error = "命中多个候选，请在待处理队列选定"
+                    elif kind == "not_found":
+                        status = "failed"
+                        cooldown = COOLDOWN_SECONDS_NOT_FOUND
+                        message = err_msg
+                        rec_error = err_msg
+                    else:
+                        status = "failed"
+                        cooldown = COOLDOWN_SECONDS_ERROR
+                        message = err_msg
+                        rec_error = err_msg
+                    if aeterna_error:
+                        message = f"{message}；Aeterna: {aeterna_error}"
+                        rec_error = message
+                    await self.storage.save_attempt(
+                        norm_code,
+                        {
+                            "norm_code": norm_code,
+                            "status": status,
+                            "error_kind": err_kind,
+                            "error_message": message,
+                            "candidates": candidates,
+                            "attempted_at": now,
+                            "next_retry_at": now + cooldown,
+                        },
+                    )
+                    rec["status"] = status
+                    rec["last_error"] = rec_error
+                    if persist_item:
+                        await self.storage.save_item(mc_library_id, iid, rec)
+                    return {"kind": status, "error": rec_error}
+                # normalized 已有（Aeterna 命中）而 MetaTube 兜底失败：保留 Aeterna 结果继续
 
-                sw = await self._write_sidecars_and_refresh(
-                    mc_library_id,
-                    rec,
-                    work,
-                    lib_cfg,
-                    diag,
-                    poster_bytes=poster_b,
-                    fanart_bytes=fanart_b,
-                    trigger_refresh=trigger_refresh,
-                )
+            assert normalized is not None
+            existing_work = await self.storage.get_work(work_id)
+            work = _merge_work_with_locks(
+                existing_work,
+                normalized,
+                meta_source=meta_source,
+                crop_mode=cfg.image_crop_mode,
+            )
+            work["work_id"] = work_id
 
-                rec["work_id"] = work_id
-                rec["status"] = "ready"
-                rec["last_error"] = ""
-                rec["sidecar_written"] = bool(
-                    sw["written_nfo"] or sw["written_poster"] or sw["written_fanart"]
-                )
-                rec["sidecar_skipped_reason"] = sw["skipped_reason"]
-                if persist_item:
-                    await self.storage.save_item(mc_library_id, iid, rec)
-                return {
-                    "kind": "ready",
-                    "work": work,
-                    "sidecar_written": rec["sidecar_written"],
-                    "refreshed": sw["refreshed"],
-                }
+            poster_b, fanart_b, ver = await self._fetch_and_cache_images(
+                work_id,
+                work,
+                cfg,
+                mt_client,
+                bump_version=force and existing_work is not None,
+            )
+            work["image_version"] = ver
+            work["has_poster"] = bool(poster_b) or await self.image_cache.exists(safe_work_id(work_id), "poster", ver)
+            work["has_fanart"] = bool(fanart_b) or await self.image_cache.exists(safe_work_id(work_id), "fanart", ver)
+            await self._ensure_work_actor_avatars(work, cfg, mt_client)
+            await self.storage.save_work(work_id, work)
+            await self.storage.delete_attempt(norm_code)
 
-            except MetaTubeError as exc:
-                now = int(time.time())
-                await self.storage.save_attempt(
-                    norm_code,
-                    {
-                        "norm_code": norm_code,
-                        "status": "failed",
-                        "error_kind": exc.error_kind,
-                        "error_message": str(exc),
-                        "candidates": [],
-                        "attempted_at": now,
-                        "next_retry_at": now + COOLDOWN_SECONDS_ERROR,
-                    },
-                )
-                rec["status"] = "failed"
-                rec["last_error"] = str(exc)
-                if persist_item:
-                    await self.storage.save_item(mc_library_id, iid, rec)
-                return {"kind": "failed", "error": str(exc)}
+            sw = await self._write_sidecars_and_refresh(
+                mc_library_id,
+                rec,
+                work,
+                lib_cfg,
+                diag,
+                poster_bytes=poster_b,
+                fanart_bytes=fanart_b,
+                trigger_refresh=trigger_refresh,
+            )
+
+            rec["work_id"] = work_id
+            rec["status"] = "ready"
+            rec["last_error"] = ""
+            rec["sidecar_written"] = bool(
+                sw["written_nfo"] or sw["written_poster"] or sw["written_fanart"]
+            )
+            rec["sidecar_skipped_reason"] = sw["skipped_reason"]
+            if persist_item:
+                await self.storage.save_item(mc_library_id, iid, rec)
+            return {
+                "kind": "ready",
+                "work": work,
+                "sidecar_written": rec["sidecar_written"],
+                "refreshed": sw["refreshed"],
+            }
 
     # ---- Single-Item Operations ----
     async def rescrape_item(

@@ -1,11 +1,11 @@
 [plugin]
 id = "mc-metatube-library"
 title = "MetaTube 影音刮削墙"
-version = "0.2.3"
+version = "0.3.0"
 entry = "mc_metatube_library"
 runtime = "process"
 sdk = "^1.1"
-description = "基于 MovieClaw 原生 video 媒体库的 MetaTube 并发刮削与私密海报墙插件。支持本地硬盘库旧 NFO 复用与可选旁车，以及 cloud-115 网盘库通过 .movieclaw-cloud 隐藏目录实现 0 写入 115 的原生海报墙与元数据同步。"
+description = "基于 MovieClaw 原生 video 媒体库的并发刮削与私密海报墙插件：Aeterna 为主、MetaTube 兜底，含 Aeterna 资源搜索磁力展示。支持本地硬盘库旧 NFO 复用与可选旁车，以及 cloud-115 网盘库通过 .movieclaw-cloud 隐藏目录实现 0 写入 115 的原生海报墙与元数据同步。"
 
 [requires]
 "host-ops" = "^1.0"

@@ -4,6 +4,6 @@
   "license": "MIT",
   "origin": "community",
   "category": "library",
-  "summary": "统一对接原生 video 库的 MetaTube 并发刮削与私密海报墙插件。",
+  "summary": "统一对接原生 video 库的并发刮削与私密海报墙插件（Aeterna 为主、MetaTube 兜底，含 Aeterna 资源搜索）。",
   "icon": "web/icon.svg"
 }

@@ -1065,13 +1065,13 @@
       transition: none !important;
     }
   }
-  .kura-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .kura-status { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
-  .kura-status.ok { color: #86efac; }
-  .kura-status.err { color: #fca5a5; }
-  .kura-card .poster-media { aspect-ratio: 2 / 3; }
-  .kura-meta { font-size: 11.5px; color: var(--text-muted); line-height: 1.6; }
-  .kura-push-btn { width: 100%; margin-top: 8px; }
+  .aeterna-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .aeterna-status { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
+  .aeterna-status.ok { color: #86efac; }
+  .aeterna-status.err { color: #fca5a5; }
+  .aeterna-card .poster-media { aspect-ratio: 2 / 3; }
+  .aeterna-meta { font-size: 11.5px; color: var(--text-muted); line-height: 1.6; }
+  .aeterna-copy-btn { width: 100%; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -1084,7 +1084,7 @@
     <div class="head-actions">
       <div class="tablist" role="tablist" aria-label="功能导航">
         <button type="button" role="tab" id="tab-wall" aria-selected="true" data-view="wall" onclick="switchView('wall')">私密海报墙</button>
-        <button type="button" role="tab" id="tab-kura" aria-selected="false" data-view="kura" onclick="switchView('kura')">Kura 资料库</button>
+        <button type="button" role="tab" id="tab-aeterna" aria-selected="false" data-view="aeterna" onclick="switchView('aeterna')">Aeterna 资源</button>
         <button type="button" role="tab" id="tab-overview" aria-selected="false" data-view="overview" onclick="switchView('overview')">媒体库与刮削</button>
         <button type="button" role="tab" id="tab-pending" aria-selected="false" data-view="pending" onclick="switchView('pending')">待处理队列 <span id="pendingCountBadge" class="tnum"></span></button>
         <button type="button" role="tab" id="tab-logs" aria-selected="false" data-view="logs" onclick="switchView('logs')">日志与记录</button>
@@ -1131,23 +1131,30 @@
     <div id="wallSentinel" class="wall-sentinel" onclick="onSentinelClick()" aria-live="polite"></div>
   </section>
 
-  <!-- VIEW 1.5: Kura 资料库（藏经阁选片推送） -->
-  <section id="view-kura" class="view" role="tabpanel" aria-labelledby="tab-kura" hidden>
+  <!-- VIEW 1.5: Aeterna 资源搜索（磁力展示） -->
+  <section id="view-aeterna" class="view" role="tabpanel" aria-labelledby="tab-aeterna" hidden>
     <div class="toolbar">
-      <input type="text" id="kuraSearch" class="search-input" placeholder="搜索 Kura 标题 / 番号 / 关键词…" oninput="onKuraSearchInput()">
-      <select id="kuraWebsiteFilter" onchange="onKuraFilterChange()"><option value="">全部网站</option></select>
-      <select id="kuraSectionFilter" onchange="onKuraFilterChange()"><option value="">全部分区</option></select>
-      <select id="kuraCategoryFilter" onchange="onKuraFilterChange()"><option value="">全部分类</option></select>
-      <button type="button" class="btn primary sm" onclick="loadKura(true)">搜索</button>
-      <button type="button" class="btn sm" onclick="testKura(this)">测试 Kura 连接</button>
+      <input type="text" id="aeternaSearch" class="search-input" placeholder="搜索 Aeterna 番号 / 关键词…" oninput="onAeternaSearchInput()">
+      <select id="aeternaSiteFilter" onchange="onAeternaFilterChange()"><option value="">全部站点</option></select>
+      <select id="aeternaSort" onchange="onAeternaFilterChange()">
+        <option value="seeders">做种最多</option>
+        <option value="size_desc">大小从大到小</option>
+        <option value="size_asc">大小从小到大</option>
+      </select>
+      <label class="switch-row"><input type="checkbox" id="aeternaOnlyChinese" onchange="onAeternaFilterChange()"> 中字</label>
+      <label class="switch-row"><input type="checkbox" id="aeternaOnlyUc" onchange="onAeternaFilterChange()"> 无码</label>
+      <label class="switch-row"><input type="checkbox" id="aeternaOnlyUhd" onchange="onAeternaFilterChange()"> 4K</label>
+      <label class="switch-row"><input type="checkbox" id="aeternaOnlyFree" onchange="onAeternaFilterChange()"> 免费</label>
+      <button type="button" class="btn primary sm" onclick="loadAeterna(true)">搜索</button>
+      <button type="button" class="btn sm" onclick="testAeterna(this)">测试 Aeterna 连接</button>
     </div>
-    <div id="kuraStatus" class="kura-status" role="status"></div>
-    <div id="kuraErr" class="inline-err" role="alert"></div>
-    <div id="kuraGrid" class="wall-grid"></div>
+    <div id="aeternaStatus" class="aeterna-status" role="status"></div>
+    <div id="aeternaErr" class="inline-err" role="alert"></div>
+    <div id="aeternaGrid" class="wall-grid"></div>
     <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
-      <button type="button" class="btn" id="kuraLoadMoreBtn" onclick="loadKuraMore()" style="display:none;">加载更多</button>
+      <button type="button" class="btn" id="aeternaLoadMoreBtn" onclick="loadAeternaMore()" style="display:none;">加载更多</button>
     </div>
-    <div id="kuraSentinel" class="wall-sentinel" aria-live="polite"></div>
+    <div id="aeternaSentinel" class="wall-sentinel" aria-live="polite"></div>
   </section>
 
   <!-- VIEW 2: 媒体库与刮削（现代化列表/表格 + 原生 details） -->
@@ -1392,25 +1399,25 @@
     </div>
 
     <div class="glass-card">
-      <h2>Kura 藏经阁资料库配置</h2>
+      <h2>Aeterna 配置（刮削主源 + 资源搜索）</h2>
       <div class="form-grid">
         <div class="field">
-          <label for="cfgKuraUrl">Kura 后端地址</label>
-          <input type="text" id="cfgKuraUrl" placeholder="http://your-kura-host:8001">
+          <label for="cfgAeternaUrl">Aeterna 后端地址</label>
+          <input type="text" id="cfgAeternaUrl" placeholder="http://192.168.31.2:7788">
         </div>
         <div class="field">
-          <label for="cfgKuraKey">Kura API Key</label>
-          <input type="password" id="cfgKuraKey" placeholder="已加密，保留 *** 不修改">
+          <label for="cfgAeternaKey">Aeterna API Key</label>
+          <input type="password" id="cfgAeternaKey" placeholder="已加密，保留 *** 不修改">
         </div>
         <div class="field">
-          <label for="cfgKuraPageSize">每页条数（1 ~ 200）</label>
-          <input type="number" id="cfgKuraPageSize" min="1" max="200" value="48">
+          <label for="cfgAeternaPageSize">资源搜索每页条数（1 ~ 200）</label>
+          <input type="number" id="cfgAeternaPageSize" min="1" max="200" value="48">
         </div>
       </div>
       <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        <button type="button" class="btn primary" onclick="saveSettings(this)">保存 Kura 设置</button>
-        <button type="button" class="btn" onclick="testKura(this, true)">测试 Kura 连接</button>
-        <span id="kuraStatusDesc" style="font-size:12.5px;color:var(--text-muted);">插件直连 Kura（不走代理），WSL2 / NAS 内请用局域网 IP，勿用 127.0.0.1；推送下载直接使用 Kura 后端配置的默认下载器与保存路径</span>
+        <button type="button" class="btn primary" onclick="saveSettings(this)">保存 Aeterna 设置</button>
+        <button type="button" class="btn" onclick="testAeterna(this, true)">测试 Aeterna 连接</button>
+        <span id="aeternaStatusDesc" style="font-size:12.5px;color:var(--text-muted);">刮削以 Aeterna 为主、MetaTube 兜底；插件直连 Aeterna（不走代理），NAS 内请用局域网 IP，勿用 127.0.0.1。资源搜索仅展示磁力，可一键复制。</span>
       </div>
     </div>
   </section>
@@ -1432,9 +1439,9 @@ let appState = {
   jobs: []
 };
 let activeView = 'wall';
-let dirtyViews = { wall: true, kura: true, overview: true, pending: true, logs: true, settings: true };
-let kuraState = { items: [], page: 1, page_size: 48, total: 0, has_more: false, catsLoaded: false, loading: false };
-let kuraSearchTimer = null;
+let dirtyViews = { wall: true, aeterna: true, overview: true, pending: true, logs: true, settings: true };
+let aeternaState = { items: [], page: 1, page_size: 48, total: 0, has_more: false, loading: false };
+let aeternaSearchTimer = null;
 let maskEnabled = true;
 let selectedWorkId = null;
 let wallShownCount = 0;
@@ -1539,7 +1546,7 @@ async function renderActiveViewOnly() {
     return;
   }
   if (name === 'logs') return refreshLogsOnly();
-  if (name === 'kura') { if (dirtyViews.kura) { await loadKura(true); dirtyViews.kura = false; } return; }
+  if (name === 'aeterna') { if (dirtyViews.aeterna) { await loadAeterna(true); dirtyViews.aeterna = false; } return; }
   if (tabRequest) tabRequest.abort();
   const request = tabRequest = new AbortController();
   const errId = name === 'pending' ? 'pendingErr' : 'aliasesErr';
@@ -1628,7 +1635,7 @@ async function refreshAll(btn) {
     }
     applyMaskClass();
     renderSummary();
-    dirtyViews = { wall: true, kura: true, overview: true, pending: true, logs: true, settings: true };
+    dirtyViews = { wall: true, aeterna: true, overview: true, pending: true, logs: true, settings: true };
     renderActiveViewOnly();
     if (appState.avatar_sync && appState.avatar_sync.running) {
       startAvatarSyncPolling(appState.avatar_sync);
@@ -2773,9 +2780,9 @@ function renderSettings() {
   document.getElementById('cfgCropMode').value = s.image_crop_mode || 'right';
   document.getElementById('cfgBadge').value = s.image_badge || '';
   document.getElementById('cfgGfriendsUrl').value = s.gfriends_base_url || 'https://cdn.jsdelivr.net/gh/gfriends/gfriends@master/';
-  document.getElementById('cfgKuraUrl').value = s.kura_base_url || '';
-  document.getElementById('cfgKuraKey').value = s.kura_api_key || '';
-  document.getElementById('cfgKuraPageSize').value = s.kura_page_size || 48;
+  document.getElementById('cfgAeternaUrl').value = s.aeterna_base_url || '';
+  document.getElementById('cfgAeternaKey').value = s.aeterna_api_key || '';
+  document.getElementById('cfgAeternaPageSize').value = s.aeterna_page_size || 48;
   document.getElementById('cfgActorMappingUrl').value = s.actor_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_actor.xml';
   document.getElementById('cfgGenreMappingUrl').value = s.genre_mapping_url || 'https://cdn.jsdelivr.net/gh/sqzw-x/mdcx@master/resources/mapping_table/mapping_info.xml';
   document.getElementById('cfgMappingLang').value = s.mapping_lang || 'zh_cn';
@@ -2848,9 +2855,9 @@ async function saveSettings(btn) {
     actor_mapping_url: document.getElementById('cfgActorMappingUrl').value.trim(),
     genre_mapping_enabled: document.getElementById('cfgGenreMappingEnabled').checked,
     genre_mapping_url: document.getElementById('cfgGenreMappingUrl').value.trim(),
-    kura_base_url: document.getElementById('cfgKuraUrl').value.trim(),
-    kura_api_key: document.getElementById('cfgKuraKey').value.trim(),
-    kura_page_size: Number(document.getElementById('cfgKuraPageSize').value || 48),
+    aeterna_base_url: document.getElementById('cfgAeternaUrl').value.trim(),
+    aeterna_api_key: document.getElementById('cfgAeternaKey').value.trim(),
+    aeterna_page_size: Number(document.getElementById('cfgAeternaPageSize').value || 48),
     image_whitelist: whitelist
   };
   try {
@@ -2892,110 +2899,119 @@ async function saveAliases(btn) {
   }
 }
 
-function kuraQuery() {
+function aeternaQuery() {
   return {
-    keyword: (document.getElementById('kuraSearch') || {}).value || '',
-    website: (document.getElementById('kuraWebsiteFilter') || {}).value || '',
-    section: (document.getElementById('kuraSectionFilter') || {}).value || '',
-    category: (document.getElementById('kuraCategoryFilter') || {}).value || ''
+    keyword: (document.getElementById('aeternaSearch') || {}).value || '',
+    site: (document.getElementById('aeternaSiteFilter') || {}).value || '',
+    sort: (document.getElementById('aeternaSort') || {}).value || 'seeders',
+    only_chinese: !!(document.getElementById('aeternaOnlyChinese') || {}).checked,
+    only_uc: !!(document.getElementById('aeternaOnlyUc') || {}).checked,
+    only_uhd: !!(document.getElementById('aeternaOnlyUhd') || {}).checked,
+    only_free: !!(document.getElementById('aeternaOnlyFree') || {}).checked
   };
 }
-function onKuraSearchInput() {
-  if (kuraSearchTimer) clearTimeout(kuraSearchTimer);
-  kuraSearchTimer = setTimeout(() => loadKura(true), 250);
+function onAeternaSearchInput() {
+  if (aeternaSearchTimer) clearTimeout(aeternaSearchTimer);
+  aeternaSearchTimer = setTimeout(() => loadAeterna(true), 400);
 }
-function onKuraFilterChange() { loadKura(true); }
-async function loadKuraCats() {
-  if (kuraState.catsLoaded) return;
-  try {
-    const cats = await apiFetch('/kura/categories');
-    const fill = (id, list) => {
-      const sel = document.getElementById(id); if (!sel) return;
-      const cur = sel.value;
-      sel.innerHTML = sel.querySelector('option') ? sel.firstElementChild.outerHTML : '';
-      (list || []).forEach((v) => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
-      sel.value = cur;
-    };
-    fill('kuraWebsiteFilter', cats.websites); fill('kuraSectionFilter', cats.sections); fill('kuraCategoryFilter', cats.categories);
-    kuraState.catsLoaded = true;
-  } catch (_) { /* 分类拉取失败不阻塞列表 */ }
+function onAeternaFilterChange() { loadAeterna(true); }
+function fillAeternaSites(sites) {
+  const sel = document.getElementById('aeternaSiteFilter'); if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">全部站点</option>';
+  (sites || []).forEach((v) => { const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o); });
+  sel.value = cur;
 }
-async function loadKura(reset) {
-  if (activeView !== 'kura' && !reset) return;
-  if (kuraState.loading) return;
-  kuraState.loading = true;
-  showInlineError('kuraErr', '');
-  const st = document.getElementById('kuraStatus'); if (st) { st.textContent = '正在从 Kura 加载…'; st.className = 'kura-status'; }
-  if (reset) { kuraState.page = 1; kuraState.items = []; }
+async function loadAeterna(reset) {
+  if (activeView !== 'aeterna' && !reset) return;
+  if (aeternaState.loading) return;
+  const q = aeternaQuery();
+  if (!String(q.keyword || '').trim()) {
+    aeternaState.items = []; aeternaState.total = 0; aeternaState.has_more = false;
+    renderAeterna();
+    const st0 = document.getElementById('aeternaStatus');
+    if (st0) { st0.textContent = '输入番号或关键词搜索 Aeterna 资源（磁力展示，点按钮复制）。'; st0.className = 'aeterna-status'; }
+    return;
+  }
+  aeternaState.loading = true;
+  showInlineError('aeternaErr', '');
+  const st = document.getElementById('aeternaStatus'); if (st) { st.textContent = '正在从 Aeterna 加载…'; st.className = 'aeterna-status'; }
+  if (reset) { aeternaState.page = 1; aeternaState.items = []; }
   try {
-    await loadKuraCats();
-    const q = kuraQuery();
     const params = new URLSearchParams();
-    Object.entries(q).forEach(([k, v]) => { if (v) params.set(k, v); });
-    params.set('page', String(kuraState.page));
-    if (appState.settings && appState.settings.kura_page_size) params.set('page_size', String(appState.settings.kura_page_size));
-    const res = await apiFetch('/kura/articles?' + params.toString());
-    if (reset) kuraState.items = res.items || []; else kuraState.items = kuraState.items.concat(res.items || []);
-    kuraState.total = res.total || 0; kuraState.has_more = !!res.has_more; kuraState.page_size = res.page_size || kuraState.page_size;
-    renderKura();
-    if (st) { st.textContent = '共 ' + kuraState.total + ' 条（已显示 ' + kuraState.items.length + ' 条）'; st.className = 'kura-status ok'; }
+    Object.entries(q).forEach(([k, v]) => { if (v) params.set(k, String(v)); });
+    params.set('page', String(aeternaState.page));
+    if (appState.settings && appState.settings.aeterna_page_size) params.set('page_size', String(appState.settings.aeterna_page_size));
+    const res = await apiFetch('/aeterna/torrents?' + params.toString());
+    if (reset) aeternaState.items = res.items || []; else aeternaState.items = aeternaState.items.concat(res.items || []);
+    aeternaState.total = res.total || 0; aeternaState.has_more = !!res.has_more; aeternaState.page_size = res.page_size || aeternaState.page_size;
+    if (res.sites) fillAeternaSites(res.sites);
+    renderAeterna();
+    if (st) { st.textContent = '共 ' + aeternaState.total + ' 条（已显示 ' + aeternaState.items.length + ' 条）'; st.className = 'aeterna-status ok'; }
   } catch (err) {
-    showInlineError('kuraErr', '加载 Kura 失败：' + err.message + '（请先在「设置」填写 Kura 地址与 API Key）');
-    if (st) { st.textContent = ''; st.className = 'kura-status'; }
-  } finally { kuraState.loading = false; }
+    showInlineError('aeternaErr', '加载 Aeterna 失败：' + err.message + '（请先在「设置」填写 Aeterna 地址与 API Key）');
+    if (st) { st.textContent = ''; st.className = 'aeterna-status'; }
+  } finally { aeternaState.loading = false; }
 }
-function loadKuraMore() { if (kuraState.has_more && !kuraState.loading) { kuraState.page += 1; loadKura(false); } }
-function renderKura() {
-  const grid = document.getElementById('kuraGrid'); if (!grid) return;
-  if (!kuraState.items.length) { grid.innerHTML = '<div class="empty-state">暂无 Kura 条目，请检查筛选条件或 Kura 连接。</div>'; }
-  else grid.innerHTML = kuraState.items.map((it) => {
-    const phHtml = '<div class="poster-placeholder">' + esc(it.match_number || 'KURA') + '</div>';
-    const cover = it.cover_url
-      ? '<img src="' + esc(API_BASE + '/kura/image?src=' + encodeURIComponent(it.cover_url)) + '" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=' + esc(JSON.stringify(phHtml)) + '">'
+function loadAeternaMore() { if (aeternaState.has_more && !aeternaState.loading) { aeternaState.page += 1; loadAeterna(false); } }
+function fmtSizeMb(mb) {
+  if (mb == null) return '';
+  if (mb >= 1024) return (Math.round(mb / 102.4) / 10) + ' GiB';
+  return Math.round(mb) + ' MiB';
+}
+function renderAeterna() {
+  const grid = document.getElementById('aeternaGrid'); if (!grid) return;
+  if (!aeternaState.items.length) { grid.innerHTML = '<div class="empty-state">暂无 Aeterna 资源，换个关键词或检查 Aeterna 连接。</div>'; }
+  else grid.innerHTML = aeternaState.items.map((it, idx) => {
+    const phHtml = '<div class="poster-placeholder">' + esc(it.code || 'AETERNA') + '</div>';
+    const cover = it.code
+      ? '<img src="' + esc(API_BASE + '/aeterna/poster?code=' + encodeURIComponent(it.code)) + '" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=' + esc(JSON.stringify(phHtml)) + '">'
       : phHtml;
-    const badges = (it.in_stock ? '<span class="badge ok">已下载</span>' : '') + (it.pushed ? '<span class="badge blue">已下发</span>' : '');
-    const meta = [it.website, it.section, it.category].filter(Boolean).join(' · ');
-    const sizeText = it.size_mib != null ? (Math.round(it.size_mib * 10) / 10) + ' MiB' : '';
-    const sub = [it.match_number, meta, sizeText, it.magnet_count ? ('磁力 ' + it.magnet_count) : '', it.publish_date].filter(Boolean).join(' · ');
-    return '<article class="poster-card kura-card" data-kura-id="' + esc(it.id) + '">'
+    const badges = (it.chinese ? '<span class="badge ok">中字</span>' : '')
+      + (it.uc ? '<span class="badge blue">无码</span>' : '')
+      + (it.uhd ? '<span class="badge blue">4K</span>' : '')
+      + (it.free ? '<span class="badge ok">免费</span>' : '');
+    const sub = [it.code, it.site, fmtSizeMb(it.size_mb), it.seeders ? ('做种 ' + it.seeders) : ''].filter(Boolean).join(' · ');
+    return '<article class="poster-card aeterna-card">'
       + '<div class="poster-media">' + cover + '<div class="poster-tags">' + badges + '</div></div>'
-      + '<div class="poster-body"><div class="poster-title">' + esc(it.title || it.match_number || ('Kura #' + it.id)) + '</div>'
-      + '<div class="kura-meta">' + esc(sub) + '</div>'
-      + '<button type="button" class="btn primary sm kura-push-btn" onclick="pushKura(this, ' + JSON.stringify(it.id) + ')">推送下载</button>'
+      + '<div class="poster-body"><div class="poster-title">' + esc(it.title || it.code || 'Aeterna 资源') + '</div>'
+      + '<div class="aeterna-meta">' + esc(sub) + '</div>'
+      + '<button type="button" class="btn primary sm aeterna-copy-btn" onclick="copyAeternaMagnet(this, ' + idx + ')">复制磁力</button>'
       + '</div></article>';
   }).join('');
-  const more = document.getElementById('kuraLoadMoreBtn');
-  if (more) more.style.display = kuraState.has_more ? '' : 'none';
-  const sen = document.getElementById('kuraSentinel');
-  if (sen) sen.textContent = kuraState.total ? ('已显示 ' + kuraState.items.length + ' / ' + kuraState.total + ' 条' + (kuraState.has_more ? '，点击「加载更多」继续' : '')) : '';
+  const more = document.getElementById('aeternaLoadMoreBtn');
+  if (more) more.style.display = aeternaState.has_more ? '' : 'none';
+  const sen = document.getElementById('aeternaSentinel');
+  if (sen) sen.textContent = aeternaState.total ? ('已显示 ' + aeternaState.items.length + ' / ' + aeternaState.total + ' 条' + (aeternaState.has_more ? '，点击「加载更多」继续' : '')) : '';
 }
-async function pushKura(btn, articleId) {
-  if (!btn) return;
-  btn.disabled = true;
+async function copyAeternaMagnet(btn, idx) {
+  const it = aeternaState.items[idx];
+  if (!it || !it.magnet) { showInlineError('aeternaErr', '该条目无磁力链接'); return; }
   try {
-    const res = await apiFetch('/kura/push', { method: 'POST', body: { article_id: articleId } });
-    if (res && res.ok) {
-      btn.textContent = '已下发 ✓';
-      const card = btn.closest('.kura-card');
-      if (card && !card.querySelector('.badge.blue')) { const t = document.createElement('div'); t.className = 'poster-tags'; t.innerHTML = '<span class="badge blue">已下发</span>'; const media = card.querySelector('.poster-media'); if (media) media.appendChild(t); }
-      recordLocalLog('info', '已推送 Kura 条目 #' + articleId + ' 下载（走 Kura 后端下载规则）');
-    } else { btn.disabled = false; showInlineError('kuraErr', '推送未成功'); }
-  } catch (err) {
-    btn.disabled = false; showInlineError('kuraErr', '推送失败：' + err.message);
+    await navigator.clipboard.writeText(it.magnet);
+    flashButton(btn, '已复制 ✓');
+    recordLocalLog('info', '已复制 Aeterna 资源磁力（' + (it.code || it.title || '') + '）');
+  } catch (_) {
+    const ta = document.createElement('textarea');
+    ta.value = it.magnet; ta.style.position = 'absolute'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); flashButton(btn, '已复制 ✓'); }
+    catch (e) { showInlineError('aeternaErr', '复制失败，请手动复制：' + it.magnet); }
+    ta.remove();
   }
 }
-async function testKura(btn, fromForm) {
+async function testAeterna(btn, fromForm) {
   const body = fromForm ? {
-    kura_base_url: document.getElementById('cfgKuraUrl').value.trim(),
-    kura_api_key: document.getElementById('cfgKuraKey').value.trim()
+    aeterna_base_url: document.getElementById('cfgAeternaUrl').value.trim(),
+    aeterna_api_key: document.getElementById('cfgAeternaKey').value.trim()
   } : {};
   try {
-    const res = await apiFetch('/kura/test', { method: 'POST', body });
-    const desc = document.getElementById('kuraStatusDesc'); if (desc) desc.textContent = res.message || (res.ok ? '连接正常' : '连接失败');
-    const st = document.getElementById('kuraStatus'); if (st && activeView === 'kura') { st.textContent = res.message || ''; st.className = 'kura-status ' + (res.ok ? 'ok' : 'err'); }
+    const res = await apiFetch('/aeterna/test', { method: 'POST', body });
+    const desc = document.getElementById('aeternaStatusDesc'); if (desc) desc.textContent = res.message || (res.ok ? '连接正常' : '连接失败');
+    const st = document.getElementById('aeternaStatus'); if (st && activeView === 'aeterna') { st.textContent = res.message || ''; st.className = 'aeterna-status ' + (res.ok ? 'ok' : 'err'); }
     if (btn) flashButton(btn, res.ok ? '连接正常 ✓' : '连接失败', !res.ok);
-    if (!res.ok) showInlineError('kuraErr', res.message || '连接失败');
-  } catch (err) { if (btn) flashButton(btn, '异常', true); showInlineError('kuraErr', '测试 Kura 连接异常：' + err.message); }
+    if (!res.ok) showInlineError('aeternaErr', res.message || '连接失败');
+  } catch (err) { if (btn) flashButton(btn, '异常', true); showInlineError('aeternaErr', '测试 Aeterna 连接异常：' + err.message); }
 }
 
 document.addEventListener('click', (ev) => {
