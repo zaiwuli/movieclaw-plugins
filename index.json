@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2026-12-29T01:44:47Z",
+  "generated_at": "2026-12-29T14:40:41Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -26,7 +26,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=actor-avatar",
-      "downloads": 98,
+      "downloads": 102,
       "latest": "0.5.1",
       "latest_stable": "0.5.1",
       "versions": [
@@ -109,7 +109,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cast-cn",
-      "downloads": 108,
+      "downloads": 114,
       "latest": "0.3.5",
       "latest_stable": "0.3.5",
       "versions": [
@@ -304,7 +304,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cloud-115",
-      "downloads": 163,
+      "downloads": 167,
       "latest": "0.1.0-beta.4",
       "latest_stable": null,
       "versions": [
@@ -744,7 +744,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cloud-123",
-      "downloads": 23,
+      "downloads": 24,
       "latest": "1.0.0",
       "latest_stable": "1.0.0",
       "versions": [
@@ -1206,7 +1206,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=douban-hot-subscribe",
-      "downloads": 40,
+      "downloads": 45,
       "latest": "1.1.0",
       "latest_stable": "1.1.0",
       "versions": [
@@ -1283,7 +1283,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=douban-rank-subscribe",
-      "downloads": 38,
+      "downloads": 41,
       "latest": "1.0.1",
       "latest_stable": "1.0.1",
       "versions": [
@@ -1387,7 +1387,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=douban-wish",
-      "downloads": 51,
+      "downloads": 53,
       "latest": "1.1.0",
       "latest_stable": "1.1.0",
       "versions": [
@@ -1527,7 +1527,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=hongguo-web",
-      "downloads": 3,
+      "downloads": 8,
       "latest": "0.2.8",
       "latest_stable": "0.2.8",
       "versions": [
@@ -1677,7 +1677,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=mc-memory",
-      "downloads": 43,
+      "downloads": 45,
       "latest": "0.4.7",
       "latest_stable": "0.4.7",
       "versions": [
@@ -1750,10 +1750,70 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/zaiwuli/movieclaw-plugins/issues/new",
-      "downloads": 15,
-      "latest": "0.2.3",
-      "latest_stable": "0.2.3",
+      "downloads": 17,
+      "latest": "0.3.0",
+      "latest_stable": "0.3.0",
       "versions": [
+        {
+          "version": "0.3.0",
+          "prerelease": false,
+          "released_at": "2026-12-29T01:45:10Z",
+          "yanked": null,
+          "notes": "- **刮削主源切换为 Aeterna，MetaTube 兜底**：\n  - 新增 `aeterna.py` 客户端（`X-API-Key` 鉴权、`trust_env=False` 直连）：刮削先走本地库并发档（`online=false`），未命中/关键字段缺失再联网串行补全（服务端单槽位，503 按 `Retry-After` 重试）；仍缺字段时 MetaTube 字段合并兜底（Aeterna 优先、仅补缺失，中文演员名/头像与图片代理保留）。未配置 Aeterna 时保持原 MetaTube 刮削；人工选定 MetaTube 候选时尊重人工选择。\n  - 海报/fanart 走 Aeterna 图片代理同源下载并复用现有 Pillow 裁切；图片下载白名单放行已配置的 Aeterna 主机（含内网 IP），其余内网地址仍拦截防 SSRF。\n- **资源搜索换 Aeterna 磁力展示**：移除原藏经阁客户端、路由、设置与页签；新增「Aeterna 资源」页签（`GET /aeterna/torrents` 插件内分页、站点/中字/无码/4K/免费筛选、做种/大小排序、封面按番号懒加载、一键复制磁力；精确番号搜不到时自动变体/前缀回退过滤）。不做推送下载，manifest 权限不变。\n- **设置变更**：新增 `aeterna_base_url`（默认 `http://192.168.31.2:7788`）、`aeterna_api_key`（加密保存、前端脱敏）、`aeterna_page_size`（默认 48）；旧版本残留设置字段被忽略不报错。\n",
+          "changelog_url": "https://github.com/zaiwuli/movieclaw-plugins/releases/tag/mc-metatube-library-v0.3.0",
+          "source_url": "https://github.com/zaiwuli/movieclaw-plugins/tree/mc-metatube-library-v0.3.0/plugins/mc-metatube-library",
+          "readme": {
+            "url": "https://raw.githubusercontent.com/zaiwuli/movieclaw-plugins/mc-metatube-library-v0.3.0/plugins/mc-metatube-library/README.md",
+            "sha256": "2557a95182eda693cf4e32aa3fc4b98a65c92da738e10aed736e12ff4d1dc7df",
+            "size": 4507
+          },
+          "runtime": "process",
+          "sdk": "^1.1",
+          "requires": {
+            "host-ops": "^1.0",
+            "plugin-data": "^1.0",
+            "plugin-files": "^1.0",
+            "plugin-routes": "^1.0",
+            "plugin-jobs": "^1.0",
+            "job-handlers": "^1.2",
+            "scheduled-tasks": "^1.1",
+            "library.files.added": "^2.0"
+          },
+          "platforms": [
+            "any"
+          ],
+          "permissions": {
+            "operations": [
+              "library.list",
+              "library.get",
+              "library.items.list",
+              "library.items.get",
+              "library.items.refresh-metadata",
+              "library.metadata.refresh-library",
+              "library.scan.start"
+            ],
+            "paths": [
+              {
+                "path": "library",
+                "mode": "rw"
+              }
+            ],
+            "network": true,
+            "callbacks": [],
+            "events": []
+          },
+          "web": true,
+          "dependencies": null,
+          "artifacts": [
+            {
+              "platform": "any",
+              "filename": "mc-metatube-library-0.3.0.mcplugin",
+              "url": "https://github.com/zaiwuli/movieclaw-plugins/releases/download/mc-metatube-library-v0.3.0/mc-metatube-library-0.3.0.mcplugin",
+              "sha256": "641514cde32a844be62fe3e34820f853f3a92c72f5433fb79855fa3cabe66ddd",
+              "size": 171071
+            }
+          ]
+        },
         {
           "version": "0.2.3",
           "prerelease": false,
@@ -2258,7 +2318,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=mikan-subscribe",
-      "downloads": 13,
+      "downloads": 16,
       "latest": "0.1.9",
       "latest_stable": "0.1.9",
       "versions": [
@@ -2341,7 +2401,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=movie-voice",
-      "downloads": 36,
+      "downloads": 38,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
@@ -2620,7 +2680,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=notifyhub",
-      "downloads": 51,
+      "downloads": 52,
       "latest": "2.3.0",
       "latest_stable": "2.3.0",
       "versions": [
@@ -2775,7 +2835,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=p115-import",
-      "downloads": 40,
+      "downloads": 41,
       "latest": "0.8.4",
       "latest_stable": "0.8.4",
       "versions": [
@@ -3252,7 +3312,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pan-deliver",
-      "downloads": 10,
+      "downloads": 12,
       "latest": "0.1.26",
       "latest_stable": "0.1.26",
       "versions": [
@@ -3331,7 +3391,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=platform-discovery",
-      "downloads": 48,
+      "downloads": 49,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
@@ -3720,7 +3780,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pt-keepalive",
-      "downloads": 126,
+      "downloads": 130,
       "latest": "0.2.4",
       "latest_stable": "0.2.4",
       "versions": [
@@ -3889,7 +3949,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=pt-site-pack",
-      "downloads": 123,
+      "downloads": 128,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
@@ -4189,7 +4249,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=seed-hub",
-      "downloads": 55,
+      "downloads": 56,
       "latest": "1.1.0",
       "latest_stable": "1.1.0",
       "versions": [
@@ -4320,7 +4380,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=seed-scheduler",
-      "downloads": 32,
+      "downloads": 33,
       "latest": "1.1.0",
       "latest_stable": "1.1.0",
       "versions": [
@@ -4952,7 +5012,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=top50-trailers",
-      "downloads": 4,
+      "downloads": 5,
       "latest": "0.1.25",
       "latest_stable": "0.1.25",
       "versions": [
@@ -5040,7 +5100,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/o1xhack/movieclaw-trakt/issues/new",
-      "downloads": 31,
+      "downloads": 32,
       "latest": "0.6.1",
       "latest_stable": "0.6.1",
       "versions": [
@@ -5380,7 +5440,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=trim-media",
-      "downloads": 14,
+      "downloads": 17,
       "latest": "0.2.3",
       "latest_stable": "0.2.3",
       "versions": [
@@ -5564,7 +5624,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=watch-friends",
-      "downloads": 49,
+      "downloads": 50,
       "latest": "0.2.2",
       "latest_stable": "0.2.2",
       "versions": [
