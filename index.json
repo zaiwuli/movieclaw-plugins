@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "generated_at": "2027-01-02T05:09:39Z",
+  "generated_at": "2027-01-02T13:10:45Z",
   "signed": false,
   "repository": "https://github.com/zaiwuli/movieclaw-plugins",
   "plugins": [
@@ -744,7 +744,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=cloud-123",
-      "downloads": 24,
+      "downloads": 26,
       "latest": "1.0.0",
       "latest_stable": "1.0.0",
       "versions": [
@@ -1283,7 +1283,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=douban-rank-subscribe",
-      "downloads": 42,
+      "downloads": 43,
       "latest": "1.0.1",
       "latest_stable": "1.0.1",
       "versions": [
@@ -1387,7 +1387,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=douban-wish",
-      "downloads": 53,
+      "downloads": 55,
       "latest": "1.1.0",
       "latest_stable": "1.1.0",
       "versions": [
@@ -4468,7 +4468,7 @@
       "screenshots": [],
       "deprecated": null,
       "feedback_url": "https://github.com/movieclaw/movieclaw-plugins/issues/new?template=plugin-feedback.yml&plugin=segment-shorts",
-      "downloads": 27,
+      "downloads": 28,
       "latest": "0.2.3",
       "latest_stable": "0.2.3",
       "versions": [
